@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, FlatList, ScrollView, Pressable } from 'react-n
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CustomButton } from '../../components/common/CustomButton';
 import { CustomCard } from '../../components/common/CustomCard';
+import { FadeInView } from '../../components/common/Motion';
 import { RootStackParamList } from '../../navigation/types';
 import { Quiz } from '../../types/models';
 import { QuizService } from '../../services/quiz/QuizService';
@@ -63,7 +64,7 @@ export function AvailableQuizzesScreen({ navigation }: Props) {
     }
   }, [selectedClassLevel, subjectOptions, selectedSubject]);
 
-  const renderQuizCard = ({ item: quiz }: { item: Quiz }) => {
+  const renderQuizCard = ({ item: quiz, index }: { item: Quiz; index: number }) => {
     let buttonTitle = 'Start Quiz';
     let disabled = false;
     
@@ -82,7 +83,7 @@ export function AvailableQuizzesScreen({ navigation }: Props) {
     }
 
     return (
-      <View style={{ flex: 1 / numColumns, padding: spacing.sm }}>
+      <FadeInView delay={Math.min(index * 45, 220)} duration={220} slideY={8} style={{ flex: 1 / numColumns, padding: spacing.sm }}>
         <CustomCard>
           <Text
             style={{
@@ -113,7 +114,7 @@ export function AvailableQuizzesScreen({ navigation }: Props) {
             onPress={() => navigation.navigate('QuizAttempt', { quizId: quiz.id })}
           />
         </CustomCard>
-      </View>
+      </FadeInView>
     );
   };
 
@@ -128,7 +129,7 @@ export function AvailableQuizzesScreen({ navigation }: Props) {
             color: isDark ? '#FFFFFF' : '#0f172a',
           }}
         >
-          📚 Subject Quizzes
+          Subject Quizzes
         </Text>
         <Text style={{ fontSize: fontSize.base, color: isDark ? '#cbd5e1' : '#475569', lineHeight: fontSize.base * 1.5 }}>
           Choose your class and subject to see only the quizzes that match the school syllabus.

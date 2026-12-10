@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, Text, TextStyle, ViewStyle, StyleSheet } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Text, TextStyle, ViewStyle, StyleSheet } from 'react-native';
 import { useResponsive } from '../../utils/responsive';
 import { useAppTheme, radii, shadows, touchTargets } from '../../utils/theme';
 
@@ -118,6 +118,9 @@ export function CustomButton({
           marginBottom: spacing.xs,
         },
         variant === 'primary' ? shadows.soft : shadows.none,
+        Platform.OS === 'web'
+          ? ({ cursor: isDisabled ? 'not-allowed' : 'pointer', transition: 'transform 100ms ease, opacity 120ms ease' } as any)
+          : null,
         pressed && !isDisabled ? styles.pressed : null,
         isDisabled ? styles.disabled : null,
         style,

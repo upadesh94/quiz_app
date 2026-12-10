@@ -2,6 +2,7 @@ import { getCollection, where } from '../../firebase/firestore';
 import {
   AttemptPayload,
   ClassBarPoint,
+  MonthlyPerformancePoint,
   PieSlice,
   StudentLeaderboardEntry,
   StudentPerformanceAnalytics,
@@ -63,6 +64,14 @@ function applyStudentFilters(attempts: AttemptDoc[], filters: StudentAnalyticsFi
     }
 
     if (filters.quizId && attempt.quizId !== filters.quizId) {
+      return false;
+    }
+
+    if (filters.resultType === 'passed' && !attempt.passed) {
+      return false;
+    }
+
+    if (filters.resultType === 'failed' && attempt.passed) {
       return false;
     }
 
@@ -211,6 +220,37 @@ function toClassPerformance(attempts: AttemptDoc[]): ClassBarPoint[] {
     .sort((a, b) => b.value - a.value);
 }
 
+function toMonthlyPerformance(attempts: AttemptDoc[]): MonthlyPerformancePoint[] {
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const grouped = attempts.reduce<
+    Record<string, { label: string; total: number; count: number; passed: number }>
+  >((acc, item) => {
+    if (!item.completedAt) return acc;
+    const dt = new Date(item.completedAt);
+    if (Number.isNaN(dt.getTime())) return acc;
+    const monthKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    const label = `${monthNames[dt.getMonth()]} ${String(dt.getFullYear()).slice(-2)}`;
+    if (!acc[monthKey]) {
+      acc[monthKey] = { label, total: 0, count: 0, passed: 0 };
+    }
+    acc[monthKey].total += Number(item.percentage) || 0;
+    acc[monthKey].count += 1;
+    if (item.passed) acc[monthKey].passed += 1;
+    return acc;
+  }, {});
+
+  return Object.keys(grouped)
+    .sort((a, b) => a.localeCompare(b))
+    .slice(-12)
+    .map((monthKey) => ({
+      monthKey,
+      label: grouped[monthKey].label,
+      averagePercentage: roundToTwo(grouped[monthKey].total / Math.max(grouped[monthKey].count, 1)),
+      attempts: grouped[monthKey].count,
+      passRate: roundToTwo((grouped[monthKey].passed / Math.max(grouped[monthKey].count, 1)) * 100),
+    }));
+}
+
 function applyTeacherFilters(attempts: AttemptDoc[], filters: TeacherAnalyticsFilters): AttemptDoc[] {
   return attempts.filter((attempt) => {
     if (filters.classLevel && attempt.classLevel !== filters.classLevel) {
@@ -327,12 +367,32 @@ export class PerformanceService {
     });
 
     const averageTimeSeconds = attemptsCount > 0 ? Math.round(totalTimeSeconds / attemptsCount) : 0;
-    
-    // Simple mock for streak based on unique days
-    const uniqueDays = new Set(filtered.map(a => new Date(a.completedAt).toISOString().split('T')[0]));
-    const currentStreak = uniqueDays.size > 0 ? Math.min(uniqueDays.size, 12) : 0; // Mock capped at 12 for the UI if not truly daily consecutive
 
-    const recentActivity = sortedByDateDesc.slice(0, 5).map(a => {
+    // Calculate real consecutive active days from actual attempt completion dates
+    const uniqueDayStrings = Array.from(
+      new Set(
+        filtered
+          .filter((a) => a.completedAt)
+          .map((a) => new Date(a.completedAt).toISOString().split('T')[0])
+      )
+    ).sort((a, b) => (a > b ? -1 : 1));
+
+    let currentStreak = 0;
+    if (uniqueDayStrings.length > 0) {
+      currentStreak = 1;
+      for (let i = 1; i < uniqueDayStrings.length; i++) {
+        const prev = new Date(`${uniqueDayStrings[i - 1]}T00:00:00.000Z`).getTime();
+        const curr = new Date(`${uniqueDayStrings[i]}T00:00:00.000Z`).getTime();
+        const diffDays = Math.round((prev - curr) / (1000 * 60 * 60 * 24));
+        if (diffDays === 1) {
+          currentStreak += 1;
+        } else {
+          break;
+        }
+      }
+    }
+
+    const recentActivity = sortedByDateDesc.slice(0, 8).map(a => {
       let timeSec = 0;
       if (a.startedAt && a.completedAt) {
          timeSec = Math.max(0, (new Date(a.completedAt).getTime() - new Date(a.startedAt).getTime()) / 1000);
@@ -341,6 +401,7 @@ export class PerformanceService {
         id: a.id,
         quizId: a.quizId,
         quizTitle: a.quizTitle || 'Quiz Attempt',
+        subject: a.subject,
         score: a.score,
         totalMarks: a.totalMarks,
         percentage: a.percentage,
@@ -353,8 +414,13 @@ export class PerformanceService {
       studentId,
       averageScore: attemptsCount > 0 ? roundToTwo(totalPercentage / attemptsCount) : 0,
       attemptsCount,
+      passedCount: passCount,
+      failedCount: attemptsCount - passCount,
       passRate: attemptsCount > 0 ? roundToTwo((passCount / attemptsCount) * 100) : 0,
       subjectAnalytics,
+      subjectDistribution: toSubjectDistribution(filtered),
+      passFailPie: toPassFailPie(filtered),
+      monthlyPerformance: toMonthlyPerformance(filtered),
       trend,
       strongestSubject,
       weakestSubject,

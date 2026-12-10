@@ -2,25 +2,35 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { PieSlice } from '../../types/models';
+import { useAppTheme, radii, shadows } from '../../utils/theme';
 
 type Props = {
   title: string;
+  subtitle?: string;
   data: PieSlice[];
+  centerLabel?: string;
   isDark?: boolean;
 };
 
-export function TeacherPieChart({ title, data, isDark = false }: Props) {
+export function TeacherPieChart({ title, subtitle, data, centerLabel = 'Total', isDark: isDarkProp }: Props) {
+  const { colors, isDark: isDarkTheme } = useAppTheme();
+  const isDark = isDarkProp ?? isDarkTheme;
+
+  const cardBg = isDark ? 'rgba(15, 10, 44, 0.92)' : colors.card;
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.18)' : colors.border;
+
   const total = data.reduce((sum, item) => sum + item.value, 0);
-  const size = 150;
-  const strokeWidth = 24;
+  const size = 148;
+  const strokeWidth = 22;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
 
   if (total === 0) {
     return (
-      <View style={[styles.emptyState, isDark && styles.emptyStateDark]}>
-        <Text style={[styles.emptyTitle, isDark && styles.titleDark]}>{title}</Text>
-        <Text style={[styles.emptyText, isDark && styles.textDark]}>No data available for this filter.</Text>
+      <View style={[styles.container, { backgroundColor: cardBg, borderColor }]}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+        {subtitle ? <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text> : null}
+        <Text style={[styles.emptyText, { color: colors.textMuted }]}>No data available for this filter.</Text>
       </View>
     );
   }
@@ -28,11 +38,14 @@ export function TeacherPieChart({ title, data, isDark = false }: Props) {
   let cumulativePercent = 0;
 
   return (
-    <View style={[styles.container, isDark && styles.containerDark]}>
-      <Text style={[styles.title, isDark && styles.titleDark]}>{title}</Text>
+    <View style={[styles.container, { backgroundColor: cardBg, borderColor }]}>
+      <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+      {subtitle ? <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text> : null}
+
       <View style={styles.chartWrap}>
         <Svg width={size} height={size}>
           {data.map((slice, index) => {
+            if (slice.value <= 0) return null;
             const percent = slice.value / total;
             const dashLength = percent * circumference;
             const dashGap = circumference - dashLength;
@@ -58,19 +71,26 @@ export function TeacherPieChart({ title, data, isDark = false }: Props) {
           })}
         </Svg>
         <View style={styles.centerLabel}>
-          <Text style={[styles.centerValue, isDark && styles.valueDark]}>{total}</Text>
-          <Text style={[styles.centerText, isDark && styles.textDark]}>Total</Text>
+          <Text style={[styles.centerValue, { color: colors.textPrimary }]}>{total}</Text>
+          <Text style={[styles.centerText, { color: colors.textSecondary }]}>{centerLabel}</Text>
         </View>
       </View>
 
       <View style={styles.legendWrap}>
-        {data.map((slice) => (
-          <View key={slice.label} style={styles.legendRow}>
-            <View style={[styles.legendDot, { backgroundColor: slice.color }]} />
-            <Text style={[styles.legendLabel, isDark && styles.textDark]}>{slice.label}</Text>
-            <Text style={[styles.legendValue, isDark && styles.valueDark]}>{slice.value}</Text>
-          </View>
-        ))}
+        {data.map((slice) => {
+          const pct = Math.round((slice.value / total) * 100);
+          return (
+            <View key={slice.label} style={styles.legendRow}>
+              <View style={[styles.legendDot, { backgroundColor: slice.color }]} />
+              <Text style={[styles.legendLabel, { color: colors.textSecondary }]} numberOfLines={1}>
+                {slice.label}
+              </Text>
+              <Text style={[styles.legendValue, { color: colors.textPrimary }]}>
+                {slice.value} ({pct}%)
+              </Text>
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -78,21 +98,23 @@ export function TeacherPieChart({ title, data, isDark = false }: Props) {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
+    borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 16,
+    padding: 18,
+    ...shadows.card,
   },
   title: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 12,
+  },
+  subtitle: {
+    fontSize: 12,
+    marginTop: 2,
   },
   chartWrap: {
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 14,
   },
   centerLabel: {
     position: 'absolute',
@@ -100,13 +122,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   centerValue: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '800',
-    color: '#0f172a',
   },
   centerText: {
-    fontSize: 12,
-    color: '#475569',
+    fontSize: 11,
     fontWeight: '600',
   },
   legendWrap: {
@@ -125,49 +145,16 @@ const styles = StyleSheet.create({
   },
   legendLabel: {
     flex: 1,
-    color: '#334155',
     fontSize: 13,
     fontWeight: '600',
   },
   legendValue: {
-    color: '#0f172a',
     fontSize: 13,
     fontWeight: '700',
-  },
-  emptyState: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    padding: 16,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 6,
   },
   emptyText: {
-    color: '#475569',
     fontSize: 13,
-  },
-  containerDark: {
-    backgroundColor: 'rgba(15, 10, 44, 0.88)',
-    borderColor: 'rgba(168, 85, 247, 0.35)',
-    borderWidth: 1,
-  },
-  titleDark: {
-    color: '#FFFFFF',
-  },
-  textDark: {
-    color: '#cbd5e1',
-  },
-  valueDark: {
-    color: '#f8fafc',
-  },
-  emptyStateDark: {
-    backgroundColor: 'rgba(15, 10, 44, 0.88)',
-    borderColor: 'rgba(168, 85, 247, 0.35)',
-    borderWidth: 1,
+    paddingVertical: 24,
+    textAlign: 'center',
   },
 });

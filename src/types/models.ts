@@ -96,6 +96,30 @@ export interface StudentRegistrationRequest {
   rejectedReason?: string;
 }
 
+export interface StudentProfileChanges {
+  fullName: string;
+  mobileNumber?: string;
+  parentName?: string;
+  parentMobileNumber?: string;
+  email?: string;
+  address?: string;
+}
+
+export interface StudentProfileUpdateRequest {
+  id: string;
+  studentId: string;
+  username: string;
+  currentFullName: string;
+  classLevel: 8 | 9 | 10;
+  requestedChanges: StudentProfileChanges;
+  previousValues?: Partial<StudentProfileChanges>;
+  status: 'pending' | 'approved' | 'rejected';
+  requestedAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  rejectedReason?: string;
+}
+
 export interface PasswordResetRequest {
   id: string;
   userId?: string;
@@ -146,12 +170,25 @@ export interface AttemptResult {
   submittedAt: string;
 }
 
+export interface MonthlyPerformancePoint {
+  monthKey: string;
+  label: string;
+  averagePercentage: number;
+  attempts: number;
+  passRate: number;
+}
+
 export interface StudentPerformanceAnalytics {
   studentId: string;
   averageScore: number;
   attemptsCount: number;
+  passedCount?: number;
+  failedCount?: number;
   passRate: number;
   subjectAnalytics: SubjectAnalytics[];
+  subjectDistribution?: PieSlice[];
+  passFailPie?: PieSlice[];
+  monthlyPerformance?: MonthlyPerformancePoint[];
   trend: TrendPoint[];
   strongestSubject?: string;
   weakestSubject?: string;
@@ -167,6 +204,7 @@ export interface StudentPerformanceAnalytics {
     id: string;
     quizId: string;
     quizTitle: string;
+    subject?: string;
     score: number;
     totalMarks: number;
     percentage: number;
@@ -182,6 +220,7 @@ export interface StudentAnalyticsFilters {
   quizId?: string;
   startDate?: string;
   endDate?: string;
+  resultType?: 'all' | 'passed' | 'failed';
 }
 
 export interface TeacherClassAnalytics {

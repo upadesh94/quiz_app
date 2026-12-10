@@ -12,6 +12,7 @@ import { Badge } from '../../components/common/Badge';
 import { addDocument, getCollection, updateDocument, deleteDocument } from '../../firebase/firestore';
 import { PasswordResetService } from '../../services/auth/PasswordResetService';
 import { PasswordResetRequest } from '../../types/models';
+import { ValidationUtils } from '../../services/utils/ValidationUtils';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SuperAdminDashboard'>;
 
@@ -342,6 +343,11 @@ export function SuperAdminDashboardScreen({ navigation }: Props) {
       return;
     }
 
+    if (teacherPhone.trim().length > 0 && !ValidationUtils.isValidPhone(teacherPhone)) {
+      Alert.alert('Validation Error', 'Mobile number must be exactly 10 digits.');
+      return;
+    }
+
     try {
       const newTeacher = {
         fullName: teacherName.trim(),
@@ -466,6 +472,11 @@ export function SuperAdminDashboardScreen({ navigation }: Props) {
 
   const handleSaveUserEdit = async () => {
     if (!editingUser) return;
+
+    if (editPhone.trim().length > 0 && !ValidationUtils.isValidPhone(editPhone)) {
+      Alert.alert('Validation Error', 'Mobile number must be exactly 10 digits.');
+      return;
+    }
 
     try {
       const updates: any = {
@@ -1058,7 +1069,7 @@ export function SuperAdminDashboardScreen({ navigation }: Props) {
 
                 <View style={[styles.formRow, { marginTop: 10 }]}>
                   <TextInput placeholder="Email Address" value={teacherEmail} onChangeText={setTeacherEmail} placeholderTextColor={subTextColor} style={[styles.formInput, { color: textColor, borderColor }]} autoCapitalize="none" />
-                  <TextInput placeholder="Mobile Number" value={teacherPhone} onChangeText={setTeacherPhone} placeholderTextColor={subTextColor} style={[styles.formInput, { color: textColor, borderColor }]} />
+                  <TextInput placeholder="Mobile Number (10 digits)" value={teacherPhone} onChangeText={(v) => setTeacherPhone(ValidationUtils.sanitizePhone(v, 10))} maxLength={10} keyboardType="number-pad" placeholderTextColor={subTextColor} style={[styles.formInput, { color: textColor, borderColor }]} />
                 </View>
 
                 <View style={[styles.formRow, { marginTop: 10 }]}>
@@ -2167,8 +2178,8 @@ export function SuperAdminDashboardScreen({ navigation }: Props) {
                   </View>
 
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.fieldLabel, { color: subTextColor }]}>Mobile Number</Text>
-                    <TextInput value={editPhone} onChangeText={setEditPhone} placeholder="Phone" placeholderTextColor={subTextColor} style={[styles.modalInput, { color: textColor, borderColor }]} />
+                    <Text style={[styles.fieldLabel, { color: subTextColor }]}>Mobile Number (10 digits)</Text>
+                    <TextInput value={editPhone} onChangeText={(v) => setEditPhone(ValidationUtils.sanitizePhone(v, 10))} maxLength={10} keyboardType="number-pad" placeholder="10-digit phone" placeholderTextColor={subTextColor} style={[styles.modalInput, { color: textColor, borderColor }]} />
                   </View>
                 </View>
 

@@ -3,18 +3,21 @@ import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Tex
 import { CustomCard } from '../../components/common/CustomCard';
 import { CustomInput } from '../../components/common/CustomInput';
 import { CustomButton } from '../../components/common/CustomButton';
-import { PasswordResetRequest, StudentPerformanceAnalytics, StudentRecord, StudentRegistrationRequest } from '../../types/models';
+import { PasswordResetRequest, StudentPerformanceAnalytics, StudentProfileUpdateRequest, StudentRecord, StudentRegistrationRequest } from '../../types/models';
 import { StudentService } from '../../services/teacher/StudentService';
 import { PasswordResetService } from '../../services/auth/PasswordResetService';
 import { ValidationUtils } from '../../services/utils/ValidationUtils';
 import { useResponsive, getGridColumns } from '../../utils/responsive';
 import { useAppSelector } from '../../hooks/useAppSelector';
 import { PerformanceService } from '../../services/analytics/PerformanceService';
+import { getSubjectsForClass } from '../../services/utils/Constants';
 import { useAppTheme, radii } from '../../utils/theme';
+import { AppIcon } from '../../components/common/AppIcon';
+import { StudentDetailAnalyticsPanel } from '../../components/teacher/StudentDetailAnalyticsPanel';
 
 export function ManageStudentsScreen() {
   const user = useAppSelector((state) => state.auth.user);
-  const { fontSize, spacing, containerPadding, isTablet, screenWidth } = useResponsive();
+  const { fontSize, spacing, containerPadding, isTablet, isDesktop, screenWidth } = useResponsive();
   const { colors, isDark } = useAppTheme();
   const numColumns = getGridColumns(screenWidth, isTablet);
   const [username, setUsername] = useState('');
@@ -33,6 +36,7 @@ export function ManageStudentsScreen() {
   const [classLevel, setClassLevel] = useState('8');
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [pendingRequests, setPendingRequests] = useState<StudentRegistrationRequest[]>([]);
+  const [pendingProfileRequests, setPendingProfileRequests] = useState<StudentProfileUpdateRequest[]>([]);
   const [pendingResetRequests, setPendingResetRequests] = useState<PasswordResetRequest[]>([]);
   const [resetModalState, setResetModalState] = useState<{
     visible: boolean;
@@ -55,15 +59,18 @@ export function ManageStudentsScreen() {
   const [isAnalysisLoading, setIsAnalysisLoading] = useState(false);
   const [selectedStudentForAnalysis, setSelectedStudentForAnalysis] = useState<StudentRecord | null>(null);
   const [selectedStudentAnalytics, setSelectedStudentAnalytics] = useState<StudentPerformanceAnalytics | null>(null);
+  const [analysisSubjectFilter, setAnalysisSubjectFilter] = useState('all');
 
   const loadStudents = async () => {
-    const [studentData, pendingData, resetData] = await Promise.all([
+    const [studentData, pendingData, profileReqData, resetData] = await Promise.all([
       StudentService.getStudentsByClass(),
       StudentService.getPendingRegistrationRequests(),
+      StudentService.getPendingProfileUpdateRequests(),
       PasswordResetService.getPendingResetRequests('teacher'),
     ]);
     setStudents(studentData);
     setPendingRequests(pendingData);
+    setPendingProfileRequests(profileReqData);
     setPendingResetRequests(resetData);
   };
 
@@ -125,19 +132,32 @@ export function ManageStudentsScreen() {
       .sort((a, b) => a.fullName.localeCompare(b.fullName));
   }, [students, studentSearchQuery, classFilter, statusFilter]);
 
-  const onAnalyzeStudent = async (student: StudentRecord) => {
+  const loadStudentAnalytics = async (student: StudentRecord, subjectFilter: string) => {
     setError('');
     setIsAnalysisLoading(true);
-    setSelectedStudentForAnalysis(student);
-
     try {
-      const analytics = await PerformanceService.getStudentPerformance(student.id);
+      const analytics = await PerformanceService.getStudentPerformance(student.id, {
+        subject: subjectFilter === 'all' ? undefined : subjectFilter,
+      });
       setSelectedStudentAnalytics(analytics);
     } catch {
       setSelectedStudentAnalytics(null);
       setError('Unable to load student analytics right now.');
     } finally {
       setIsAnalysisLoading(false);
+    }
+  };
+
+  const onAnalyzeStudent = async (student: StudentRecord) => {
+    setSelectedStudentForAnalysis(student);
+    setAnalysisSubjectFilter('all');
+    await loadStudentAnalytics(student, 'all');
+  };
+
+  const onChangeAnalysisSubject = async (subj: string) => {
+    setAnalysisSubjectFilter(subj);
+    if (selectedStudentForAnalysis) {
+      await loadStudentAnalytics(selectedStudentForAnalysis, subj);
     }
   };
 
@@ -237,6 +257,30 @@ export function ManageStudentsScreen() {
     }
   };
 
+  const onApproveProfileRequest = async (requestId: string) => {
+    setError('');
+    setMessage('');
+    try {
+      await StudentService.approveProfileUpdateRequest(requestId, user?.username ?? user?.id ?? 'teacher');
+      setMessage('Student profile changes approved and applied.');
+      await loadStudents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to approve profile update.');
+    }
+  };
+
+  const onRejectProfileRequest = async (requestId: string) => {
+    setError('');
+    setMessage('');
+    try {
+      await StudentService.rejectProfileUpdateRequest(requestId, user?.username ?? user?.id ?? 'teacher');
+      setMessage('Student profile update request rejected.');
+      await loadStudents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reject profile update.');
+    }
+  };
+
   const onSaveStudent = async () => {
     setError('');
     setMessage('');
@@ -256,8 +300,18 @@ export function ManageStudentsScreen() {
       return;
     }
 
-    if (!/^\d{10}$/.test(mobileNumber)) {
+    if (!ValidationUtils.isValidPhone(mobileNumber)) {
       setError('Mobile number should be exactly 10 digits.');
+      return;
+    }
+
+    if (parentMobileNumber.trim().length > 0 && !ValidationUtils.isValidPhone(parentMobileNumber)) {
+      setError('Parent mobile number should be exactly 10 digits.');
+      return;
+    }
+
+    if (!ValidationUtils.isValidEmail(email)) {
+      setError('Please enter a valid email address.');
       return;
     }
 
@@ -300,10 +354,14 @@ export function ManageStudentsScreen() {
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: isDark ? '#160629' : colors.background, paddingHorizontal: containerPadding }]}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: isDark ? '#160629' : colors.background, paddingHorizontal: containerPadding }]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
       <View
         style={{
-          maxWidth: isTablet ? 800 : '100%',
+          maxWidth: isDesktop ? 1140 : isTablet ? 860 : '100%',
           alignSelf: 'center',
           width: '100%',
           paddingVertical: spacing.lg,
@@ -317,7 +375,7 @@ export function ManageStudentsScreen() {
             color: isDark ? '#FFFFFF' : colors.textPrimary,
           }}
         >
-          👥 Manage Students
+          Manage Students
         </Text>
 
         {/* STUDENT PASSWORD RESET NOTIFICATIONS */}
@@ -357,16 +415,68 @@ export function ManageStudentsScreen() {
           <View style={{ flexDirection: isTablet ? 'row' : 'column', gap: spacing.sm }}>
             <View style={{ flex: 1 }}>
               <CustomInput
-                label="Search"
+                label="Search Student by Name, Username, Roll No, or Mobile"
                 value={studentSearchQuery}
                 onChangeText={setStudentSearchQuery}
-                placeholder="Name, username, roll no, mobile"
+                placeholder="Type student name to view full info & charts..."
               />
             </View>
-            <View style={{ flex: isTablet ? 0.35 : 1, justifyContent: 'flex-end' }}>
-              <CustomButton title="Search Analysis" onPress={onSearchAndAnalyze} />
+            <View style={{ flex: isTablet ? 0.35 : 1, justifyContent: 'flex-end', marginBottom: spacing.md }}>
+              <CustomButton title="View Full Report" onPress={onSearchAndAnalyze} />
             </View>
           </View>
+
+          {studentSearchQuery.trim().length > 0 && (
+            <View style={{ marginBottom: spacing.md }}>
+              <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '700', marginBottom: 8 }}>
+                Matching Students ({filteredStudents.length}) — tap to inspect full details & charts:
+              </Text>
+              {filteredStudents.length === 0 ? (
+                <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                  No students match "{studentSearchQuery.trim()}".
+                </Text>
+              ) : (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {filteredStudents.slice(0, 8).map((stu) => {
+                    const isSelected = selectedStudentForAnalysis?.id === stu.id;
+                    return (
+                      <Pressable
+                        key={`match-${stu.id}`}
+                        onPress={() => onAnalyzeStudent(stu)}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 6,
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: radii.pill,
+                          borderWidth: 1,
+                          backgroundColor: isSelected
+                            ? colors.primary
+                            : isDark
+                            ? 'rgba(15, 23, 42, 0.7)'
+                            : '#F8FAFC',
+                          borderColor: isSelected ? colors.primary : colors.border,
+                        }}
+                      >
+                        <AppIcon name="user" size={13} color={isSelected ? '#FFFFFF' : colors.primary} />
+                        <Text
+                          style={{
+                            color: isSelected ? '#FFFFFF' : colors.textPrimary,
+                            fontSize: 12,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {stu.fullName} • Class {stu.classLevel}
+                          {stu.rollNumber ? ` (#${stu.rollNumber})` : ''}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          )}
 
           <Text style={{ color: isDark ? '#a78bfa' : colors.textPrimary, fontWeight: '700', marginBottom: spacing.xs }}>Class Filter</Text>
           <View style={styles.filterRow}>
@@ -421,41 +531,20 @@ export function ManageStudentsScreen() {
           </Text>
         </CustomCard>
 
-        {(selectedStudentForAnalysis || isAnalysisLoading) ? (
-          <CustomCard>
-            <Text style={{ fontSize: fontSize.lg, fontWeight: '700', color: isDark ? '#FFFFFF' : colors.textPrimary, marginBottom: spacing.md }}>
-              Student Analysis Snapshot
-            </Text>
-
-            {isAnalysisLoading ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                <ActivityIndicator size="small" color={isDark ? '#a855f7' : colors.primary} />
-                <Text style={{ color: isDark ? '#cbd5e1' : colors.textSecondary }}>Loading analysis...</Text>
-              </View>
-            ) : (
-              <>
-                <Text style={{ color: isDark ? '#FFFFFF' : colors.textPrimary, fontWeight: '700' }}>
-                  {selectedStudentForAnalysis?.fullName} ({selectedStudentForAnalysis?.username})
-                </Text>
-                <Text style={{ color: isDark ? '#cbd5e1' : colors.textSecondary, marginTop: spacing.xs }}>
-                  Avg Score: {selectedStudentAnalytics?.averageScore ?? 0}% | Attempts: {selectedStudentAnalytics?.attemptsCount ?? 0}
-                </Text>
-                <Text style={{ color: isDark ? '#cbd5e1' : colors.textSecondary, marginTop: spacing.xs }}>
-                  Strongest: {selectedStudentAnalytics?.strongestSubject ?? '-'} | Weakest: {selectedStudentAnalytics?.weakestSubject ?? '-'}
-                </Text>
-                <Text
-                  style={{
-                    color: (selectedStudentAnalytics?.improvementDelta ?? 0) >= 0 ? colors.success : colors.error,
-                    marginTop: spacing.xs,
-                    fontWeight: '600',
-                  }}
-                >
-                  Trend: {(selectedStudentAnalytics?.improvementDelta ?? 0) >= 0 ? '+' : ''}
-                  {selectedStudentAnalytics?.improvementDelta ?? 0}%
-                </Text>
-              </>
-            )}
-          </CustomCard>
+        {selectedStudentForAnalysis ? (
+          <StudentDetailAnalyticsPanel
+            student={selectedStudentForAnalysis}
+            analytics={selectedStudentAnalytics}
+            isLoading={isAnalysisLoading}
+            subjectFilter={analysisSubjectFilter}
+            onChangeSubjectFilter={onChangeAnalysisSubject}
+            subjectOptions={Array.from(getSubjectsForClass(selectedStudentForAnalysis.classLevel))}
+            onEditStudent={onEditStudent}
+            onClose={() => {
+              setSelectedStudentForAnalysis(null);
+              setSelectedStudentAnalytics(null);
+            }}
+          />
         ) : null}
 
         <CustomCard>
@@ -467,7 +556,7 @@ export function ManageStudentsScreen() {
               color: isDark ? '#FFFFFF' : colors.textPrimary,
             }}
           >
-            ✅ Pending Student Requests ({pendingRequests.length})
+            Pending Student Requests ({pendingRequests.length})
           </Text>
           {pendingRequests.length === 0 ? (
             <Text style={{ color: isDark ? '#cbd5e1' : '#475569', fontSize: fontSize.sm }}>No pending requests.</Text>
@@ -503,9 +592,74 @@ export function ManageStudentsScreen() {
               fontSize: fontSize.lg,
               fontWeight: '700',
               marginBottom: spacing.md,
+              color: isDark ? '#FFFFFF' : colors.textPrimary,
             }}
           >
-            {editingStudentId ? '✏️ Edit Student Information' : '➕ Add New Student'}
+            Pending Profile Update Requests ({pendingProfileRequests.length})
+          </Text>
+          {pendingProfileRequests.length === 0 ? (
+            <Text style={{ color: isDark ? '#cbd5e1' : '#475569', fontSize: fontSize.sm }}>
+              No pending profile change requests.
+            </Text>
+          ) : (
+            pendingProfileRequests.map((req) => {
+              const fields: Array<{ label: string; prev?: string; next?: string }> = [
+                { label: 'Full Name', prev: req.previousValues?.fullName, next: req.requestedChanges.fullName },
+                { label: 'Mobile', prev: req.previousValues?.mobileNumber, next: req.requestedChanges.mobileNumber },
+                { label: 'Parent Name', prev: req.previousValues?.parentName, next: req.requestedChanges.parentName },
+                { label: 'Parent Mobile', prev: req.previousValues?.parentMobileNumber, next: req.requestedChanges.parentMobileNumber },
+                { label: 'Email', prev: req.previousValues?.email, next: req.requestedChanges.email },
+                { label: 'Address', prev: req.previousValues?.address, next: req.requestedChanges.address },
+              ].filter((f) => (f.prev ?? '') !== (f.next ?? ''));
+
+              return (
+                <View
+                  key={req.id}
+                  style={[
+                    styles.requestItem,
+                    isDark && { backgroundColor: 'rgba(15, 10, 44, 0.5)', borderColor: 'rgba(168, 85, 247, 0.3)' },
+                  ]}
+                >
+                  <Text style={{ fontWeight: '700', color: isDark ? '#FFFFFF' : '#0f172a' }}>
+                    {req.currentFullName} (@{req.username}) • Class {req.classLevel}
+                  </Text>
+                  <Text style={{ color: isDark ? '#94a3b8' : '#64748b', fontSize: 11, marginBottom: 6 }}>
+                    Requested {new Date(req.requestedAt).toLocaleString()}
+                  </Text>
+                  {fields.map((f) => (
+                    <Text key={f.label} style={{ color: isDark ? '#cbd5e1' : '#334155', fontSize: fontSize.xs, marginBottom: 2 }}>
+                      {f.label}: {f.prev || '(empty)'} → <Text style={{ fontWeight: '700', color: colors.primary }}>{f.next || '(empty)'}</Text>
+                    </Text>
+                  ))}
+                  <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }}>
+                    <Pressable
+                      onPress={() => onApproveProfileRequest(req.id)}
+                      style={[styles.actionButton, styles.approveButton]}
+                    >
+                      <Text style={styles.actionButtonText}>Approve Changes</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => onRejectProfileRequest(req.id)}
+                      style={[styles.actionButton, styles.deleteButton]}
+                    >
+                      <Text style={styles.actionButtonText}>Reject</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </CustomCard>
+
+        <CustomCard>
+          <Text
+            style={{
+              fontSize: fontSize.lg,
+              fontWeight: '700',
+              marginBottom: spacing.md,
+            }}
+          >
+            {editingStudentId ? 'Edit Student Information' : 'Add New Student'}
           </Text>
           <CustomInput label="Student Full Name" value={fullName} onChangeText={setFullName} placeholder="Enter full name" />
           <CustomInput label="Username" value={username} onChangeText={setUsername} placeholder="Enter username" />
@@ -516,14 +670,14 @@ export function ManageStudentsScreen() {
             placeholder={editingStudentId ? 'Leave blank to keep current password' : 'Enter password'}
             secureTextEntry
           />
-          <CustomInput label="Mobile Number" value={mobileNumber} onChangeText={setMobileNumber} placeholder="10-digit number" />
+          <CustomInput label="Mobile Number" type="phone" maxLength={10} value={mobileNumber} onChangeText={setMobileNumber} placeholder="10-digit number" />
           <CustomInput label="Parent/Guardian Name" value={parentName} onChangeText={setParentName} placeholder="Enter parent name" />
-          <CustomInput label="Parent Mobile Number" value={parentMobileNumber} onChangeText={setParentMobileNumber} placeholder="Enter parent mobile" />
-          <CustomInput label="Student Email" value={email} onChangeText={setEmail} placeholder="Optional email" />
+          <CustomInput label="Parent Mobile Number" type="phone" maxLength={10} value={parentMobileNumber} onChangeText={setParentMobileNumber} placeholder="10-digit parent mobile (optional)" />
+          <CustomInput label="Student Email" type="email" value={email} onChangeText={setEmail} placeholder="Optional email" />
           <CustomInput label="Roll Number" value={rollNumber} onChangeText={setRollNumber} placeholder="Optional roll no" />
           <CustomInput label="Section" value={section} onChangeText={setSection} placeholder="Optional section" />
           <CustomInput label="Admission Number" value={admissionNumber} onChangeText={setAdmissionNumber} placeholder="Optional admission no" />
-          <CustomInput label="Date of Birth" value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="YYYY-MM-DD" type="date" />
+          <CustomInput label="Date of Birth" value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="Tap to pick Date of Birth" type="date" maxDate={new Date()} />
           
           <Text style={{ color: isDark ? '#d8b4fe' : '#0f172a', fontSize: fontSize.sm, fontWeight: '600', marginBottom: spacing.xs }}>
             Gender
@@ -560,7 +714,42 @@ export function ManageStudentsScreen() {
           </View>
           
           <CustomInput label="Address" value={address} onChangeText={setAddress} placeholder="Optional address" />
-          <CustomInput label="Class" value={classLevel} onChangeText={setClassLevel} placeholder="8 / 9 / 10" />
+          <Text style={{ color: isDark ? '#d8b4fe' : '#0f172a', fontSize: fontSize.sm, fontWeight: '600', marginBottom: spacing.xs }}>
+            Class *
+          </Text>
+          <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
+            {['8', '9', '10'].map((cls) => {
+              const isSelected = classLevel === cls;
+              return (
+                <Pressable
+                  key={cls}
+                  onPress={() => setClassLevel(cls)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: spacing.sm,
+                    alignItems: 'center',
+                    borderRadius: 14,
+                    borderWidth: 1.5,
+                    backgroundColor: isSelected
+                      ? (isDark ? 'rgba(168, 85, 247, 0.28)' : '#dbeafe')
+                      : (isDark ? 'rgba(15, 10, 44, 0.88)' : '#ffffff'),
+                    borderColor: isSelected
+                      ? (isDark ? '#a855f7' : '#2563eb')
+                      : (isDark ? 'rgba(168, 85, 247, 0.35)' : '#cbd5e1'),
+                  }}
+                >
+                  <Text style={{
+                    fontWeight: isSelected ? '700' : '500',
+                    color: isSelected
+                      ? (isDark ? '#f3e8ff' : '#1d4ed8')
+                      : (isDark ? '#cbd5e1' : '#475569')
+                  }}>
+                    Class {cls}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
           <CustomButton title={editingStudentId ? 'Update Student' : 'Add Student'} onPress={onSaveStudent} />
           {editingStudentId ? <CustomButton title="Cancel Edit" variant="secondary" onPress={resetForm} /> : null}
           {error ? (

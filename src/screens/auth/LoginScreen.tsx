@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { CustomInput } from '../../components/common/CustomInput';
+import { FadeInView } from '../../components/common/Motion';
 import { RootStackParamList } from '../../navigation/types';
 import { useAppDispatch } from '../../hooks/useAppDispatch';
 import { setAuth } from '../../store/slices/authSlice';
@@ -69,7 +70,7 @@ export function LoginScreen({ navigation, route }: Props) {
         <View style={styles.bottomGlow} />
 
         <View style={[styles.container, { paddingHorizontal: containerPadding }]}>
-          <View style={{ maxWidth: isTablet ? 480 : '100%', alignSelf: 'center', width: '100%' }}>
+          <FadeInView duration={240} slideY={10} style={{ maxWidth: isTablet ? 480 : '100%', alignSelf: 'center', width: '100%' }}>
             
             {/* Header Brand Logo */}
             <View style={styles.logoSection}>
@@ -196,7 +197,7 @@ export function LoginScreen({ navigation, route }: Props) {
                 </Pressable>
               </View>
             </View>
-          </View>
+          </FadeInView>
         </View>
       </View>
     </ScrollView>

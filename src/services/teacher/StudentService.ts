@@ -6,7 +6,7 @@ import {
   updateDocument,
   where,
 } from '../../firebase/firestore';
-import { StudentRecord, StudentRegistrationRequest } from '../../types/models';
+import { StudentProfileChanges, StudentProfileUpdateRequest, StudentRecord, StudentRegistrationRequest } from '../../types/models';
 
 type StudentPayload = {
   username: string;
@@ -225,6 +225,138 @@ export class StudentService {
     await updateDocument('studentRegistrationRequests', requestId, {
       status: 'rejected',
       rejectedReason: rejectedReason ?? 'Not provided',
+    });
+  }
+
+  static async submitProfileUpdateRequest(
+    studentId: string,
+    username: string,
+    requestedChanges: StudentProfileChanges,
+  ): Promise<string> {
+    const records = await getCollection<StudentRecord>('users', [
+      where('role', '==', 'student'),
+      where('username', '==', username),
+    ]);
+
+    const student = records[0];
+    if (!student?.id) {
+      throw new Error('Student profile not found.');
+    }
+
+    const previousValues: StudentProfileChanges = {
+      fullName: student.fullName ?? '',
+      mobileNumber: student.mobileNumber ?? '',
+      parentName: student.parentName ?? '',
+      parentMobileNumber: student.parentMobileNumber ?? '',
+      email: student.email ?? '',
+      address: student.address ?? '',
+    };
+
+    const normalizedRequested: StudentProfileChanges = {
+      fullName: requestedChanges.fullName.trim(),
+      mobileNumber: (requestedChanges.mobileNumber ?? '').trim(),
+      parentName: (requestedChanges.parentName ?? '').trim(),
+      parentMobileNumber: (requestedChanges.parentMobileNumber ?? '').trim(),
+      email: (requestedChanges.email ?? '').trim(),
+      address: (requestedChanges.address ?? '').trim(),
+    };
+
+    const hasChanged = (Object.keys(normalizedRequested) as Array<keyof StudentProfileChanges>).some(
+      (key) => (normalizedRequested[key] ?? '') !== (previousValues[key] ?? '')
+    );
+
+    if (!hasChanged) {
+      throw new Error('No changes detected in your profile.');
+    }
+
+    const existingPending = await getCollection<StudentProfileUpdateRequest>('studentProfileUpdateRequests', [
+      where('username', '==', username),
+      where('status', '==', 'pending'),
+    ]);
+
+    if (existingPending[0]?.id) {
+      await updateDocument('studentProfileUpdateRequests', existingPending[0].id, {
+        requestedChanges: normalizedRequested,
+        previousValues,
+        requestedAt: new Date().toISOString(),
+      });
+      return existingPending[0].id;
+    }
+
+    const requestId = await addDocument('studentProfileUpdateRequests', {
+      studentId: student.id || studentId,
+      username,
+      currentFullName: student.fullName,
+      classLevel: student.classLevel,
+      requestedChanges: normalizedRequested,
+      previousValues,
+      status: 'pending' as const,
+      requestedAt: new Date().toISOString(),
+    });
+
+    return requestId;
+  }
+
+  static async getStudentPendingProfileRequest(username: string): Promise<StudentProfileUpdateRequest | null> {
+    const requests = await getCollection<StudentProfileUpdateRequest>('studentProfileUpdateRequests', [
+      where('username', '==', username),
+      where('status', '==', 'pending'),
+    ]);
+    if (requests.length === 0) return null;
+    return requests.sort((a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime())[0];
+  }
+
+  static async getPendingProfileUpdateRequests(): Promise<StudentProfileUpdateRequest[]> {
+    const requests = await getCollection<StudentProfileUpdateRequest>('studentProfileUpdateRequests', [
+      where('status', '==', 'pending'),
+    ]);
+    return requests.sort((a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime());
+  }
+
+  static async approveProfileUpdateRequest(requestId: string, approvedBy: string) {
+    const request = await getDocument<StudentProfileUpdateRequest>('studentProfileUpdateRequests', requestId);
+    if (!request) {
+      throw new Error('Profile update request not found.');
+    }
+    if (request.status !== 'pending') {
+      throw new Error('This profile update request has already been processed.');
+    }
+
+    let targetStudentId = request.studentId;
+    const records = await getCollection<StudentRecord>('users', [
+      where('role', '==', 'student'),
+      where('username', '==', request.username),
+    ]);
+    if (records[0]?.id) {
+      targetStudentId = records[0].id;
+    }
+
+    if (!targetStudentId) {
+      throw new Error('Student account could not be located.');
+    }
+
+    await updateDocument('users', targetStudentId, {
+      fullName: request.requestedChanges.fullName,
+      mobileNumber: request.requestedChanges.mobileNumber ?? '',
+      parentName: request.requestedChanges.parentName ?? '',
+      parentMobileNumber: request.requestedChanges.parentMobileNumber ?? '',
+      email: request.requestedChanges.email ?? '',
+      address: request.requestedChanges.address ?? '',
+    });
+
+    await updateDocument('studentProfileUpdateRequests', requestId, {
+      status: 'approved',
+      reviewedBy: approvedBy,
+      reviewedAt: new Date().toISOString(),
+    });
+  }
+
+  static async rejectProfileUpdateRequest(requestId: string, rejectedBy: string, reason?: string) {
+    await updateDocument('studentProfileUpdateRequests', requestId, {
+      status: 'rejected',
+      reviewedBy: rejectedBy,
+      reviewedAt: new Date().toISOString(),
+      rejectedReason: reason ?? 'Rejected by teacher',
     });
   }
 }

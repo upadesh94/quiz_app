@@ -1,157 +1,272 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { LineChart, PieChart } from 'react-native-chart-kit';
 import { useResponsive } from '../../utils/responsive';
 import { useAppTheme, radii, shadows } from '../../utils/theme';
-import { StudentPerformanceAnalytics } from '../../types/models';
+import { StudentPerformanceAnalytics, TrendPoint } from '../../types/models';
+import { AppIcon } from '../common/AppIcon';
+import { PerformanceLineChart } from '../charts/PerformanceLineChart';
+import { TeacherPieChart } from '../charts/TeacherPieChart';
 
-export const DashboardHeader = ({ name }: { name: string }) => {
-  const { fontSize, spacing } = useResponsive();
+export const DashboardHeader = ({
+  name,
+  subtitle = "Track your quiz progress and subject mastery",
+  unreadCount = 0,
+  onPressNotifications,
+  onPressAnalytics,
+}: {
+  name: string;
+  subtitle?: string;
+  unreadCount?: number;
+  onPressNotifications?: () => void;
+  onPressAnalytics?: () => void;
+}) => {
+  const { fontSize, spacing, isTablet } = useResponsive();
   const { colors, isDark } = useAppTheme();
+
   return (
     <View style={styles.header}>
-      <View>
-        <Text style={[styles.headerTitle, { color: isDark ? '#FFFFFF' : '#0f172a', fontSize: fontSize['2xl'] }]}>
-          Hi, {name} 👋
+      <View style={{ flex: 1, marginRight: 12 }}>
+        <Text style={[styles.headerTitle, { color: colors.textPrimary, fontSize: fontSize['2xl'] }]}>
+          Welcome back, {name}
         </Text>
-        <Text style={[styles.headerSub, { color: isDark ? '#94a3b8' : '#64748b', fontSize: fontSize.sm, marginTop: spacing.xs }]}>
-          Let's keep learning & improving!
+        <Text style={[styles.headerSub, { color: colors.textSecondary, fontSize: fontSize.sm, marginTop: spacing.xs }]}>
+          {subtitle}
         </Text>
       </View>
-      <View style={[styles.bellIcon, { backgroundColor: isDark ? '#1e1b4b' : '#f1f5f9' }]}>
-        <Text style={{ fontSize: 24 }}>🔔</Text>
-        <View style={styles.notificationDot} />
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        {onPressAnalytics && isTablet ? (
+          <Pressable
+            onPress={onPressAnalytics}
+            style={({ pressed }) => [
+              styles.headerActionBtn,
+              {
+                backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : colors.primaryLight,
+                borderColor: colors.primary,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <AppIcon name="chart" size={15} color={colors.primary} />
+            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700' }}>Analytics</Text>
+          </Pressable>
+        ) : null}
+
+        <Pressable
+          onPress={onPressNotifications}
+          accessibilityLabel="Notifications"
+          style={({ pressed }) => [
+            styles.bellIcon,
+            {
+              backgroundColor: isDark ? '#1e1b4b' : colors.card,
+              borderColor: colors.border,
+              borderWidth: 1,
+              opacity: pressed ? 0.85 : 1,
+            },
+          ]}
+        >
+          <AppIcon name="bell" size={20} color={colors.textPrimary} />
+          {unreadCount > 0 ? (
+            <View style={[styles.notificationDot, { backgroundColor: colors.error }]} />
+          ) : null}
+        </Pressable>
       </View>
     </View>
   );
 };
 
-export const OverallPerformanceCard = ({ score }: { score: number }) => {
+export const OverallPerformanceCard = ({
+  score,
+  attemptsCount,
+  passRate,
+}: {
+  score: number;
+  attemptsCount?: number;
+  passRate?: number;
+}) => {
   const { fontSize, spacing } = useResponsive();
   const { colors } = useAppTheme();
+  const clamped = Math.min(Math.max(Math.round(score), 0), 100);
+
   return (
     <View style={[styles.heroCard, { backgroundColor: colors.primary }]}>
       <View style={styles.heroTop}>
-        <View>
-          <Text style={{ color: '#dbeafe', fontSize: fontSize.sm, fontWeight: '600' }}>Overall Performance</Text>
-          <Text style={{ color: '#ffffff', fontSize: 40, fontWeight: '800', marginTop: spacing.xs }}>{score}%</Text>
-          <Text style={{ color: '#bfdbfe', fontSize: fontSize.xs, marginTop: 4 }}>Great job! Keep it up 🚀</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: '#DBEAFE', fontSize: fontSize.xs, fontWeight: '700', letterSpacing: 0.6 }}>
+            OVERALL PERFORMANCE
+          </Text>
+          <Text style={{ color: '#FFFFFF', fontSize: 38, fontWeight: '800', marginTop: spacing.xs }}>
+            {score}%
+          </Text>
+          <Text style={{ color: '#E0E7FF', fontSize: fontSize.xs, marginTop: 4 }}>
+            {clamped >= 75
+              ? 'Strong mastery across completed assessments'
+              : clamped >= 40
+              ? 'Steady progress — focus on weaker topics to boost score'
+              : 'Complete more practice quizzes to build momentum'}
+          </Text>
         </View>
-        <Text style={{ fontSize: 48 }}>🏆</Text>
+        <View style={styles.heroIconBadge}>
+          <AppIcon name="award" size={28} color="#FFFFFF" />
+        </View>
       </View>
+
       <View style={styles.progressBarBg}>
-        <View style={[styles.progressBarFill, { width: `${score}%` }]} />
+        <View style={[styles.progressBarFill, { width: `${Math.max(clamped, 2)}%` }]} />
       </View>
+
+      {(attemptsCount !== undefined || passRate !== undefined) && (
+        <View style={styles.heroMetaRow}>
+          {attemptsCount !== undefined && (
+            <Text style={styles.heroMetaText}>{attemptsCount} Quizzes Completed</Text>
+          )}
+          {passRate !== undefined && (
+            <Text style={styles.heroMetaText}>{passRate}% Pass Rate</Text>
+          )}
+        </View>
+      )}
     </View>
   );
 };
 
 export const StatsGrid = ({ analytics }: { analytics: StudentPerformanceAnalytics }) => {
   const { isDark, colors } = useAppTheme();
-  const cardBg = isDark ? 'rgba(15, 10, 44, 0.88)' : '#FFFFFF';
-  const borderColor = isDark ? 'rgba(168, 85, 247, 0.2)' : 'transparent';
-  
+  const { isTablet, isDesktop } = useResponsive();
+  const cardBg = isDark ? 'rgba(15, 10, 44, 0.92)' : colors.card;
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.18)' : colors.border;
+  const minW = isDesktop ? '22%' : isTablet ? '22%' : '46%';
+
+  const items = [
+    {
+      label: 'Accuracy',
+      value: `${analytics.averageScore}%`,
+      sub: analytics.averageScore >= 75 ? 'Strong' : analytics.averageScore >= 40 ? 'On track' : 'Needs focus',
+      subColor: analytics.averageScore >= 40 ? colors.success : colors.error,
+      icon: 'target' as const,
+      iconBg: isDark ? 'rgba(34, 197, 94, 0.16)' : '#DCFCE7',
+      iconColor: colors.success,
+    },
+    {
+      label: 'Quizzes',
+      value: `${analytics.attemptsCount}`,
+      sub: 'Completed',
+      subColor: colors.secondary,
+      icon: 'book' as const,
+      iconBg: isDark ? 'rgba(99, 102, 241, 0.16)' : '#EEF2FF',
+      iconColor: colors.secondary,
+    },
+    {
+      label: 'Active Streak',
+      value: `${analytics.currentStreak}`,
+      sub: analytics.currentStreak === 1 ? 'Day' : 'Days',
+      subColor: colors.warning,
+      icon: 'flame' as const,
+      iconBg: isDark ? 'rgba(245, 158, 11, 0.16)' : '#FEF3C7',
+      iconColor: colors.warning,
+    },
+    {
+      label: 'Avg. Time',
+      value: `${analytics.averageTimeSeconds}s`,
+      sub: 'Per quiz',
+      subColor: colors.primary,
+      icon: 'clock' as const,
+      iconBg: isDark ? 'rgba(59, 130, 246, 0.16)' : '#DBEAFE',
+      iconColor: colors.primary,
+    },
+  ];
+
   return (
     <View style={styles.statsGrid}>
-      <View style={[styles.statBox, { backgroundColor: cardBg, borderColor, borderWidth: isDark ? 1 : 0 }]}>
-        <View style={[styles.statIconBg, { backgroundColor: '#dcfce7' }]}><Text>🎯</Text></View>
-        <Text style={[styles.statLabel, { color: isDark ? '#cbd5e1' : '#64748b' }]}>Accuracy</Text>
-        <Text style={[styles.statValue, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>{analytics.averageScore}%</Text>
-        <Text style={[styles.statSub, { color: '#16a34a' }]}>Excellent</Text>
-      </View>
-      <View style={[styles.statBox, { backgroundColor: cardBg, borderColor, borderWidth: isDark ? 1 : 0 }]}>
-        <View style={[styles.statIconBg, { backgroundColor: '#f3e8ff' }]}><Text>📋</Text></View>
-        <Text style={[styles.statLabel, { color: isDark ? '#cbd5e1' : '#64748b' }]}>Quizzes</Text>
-        <Text style={[styles.statValue, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>{analytics.attemptsCount}</Text>
-        <Text style={[styles.statSub, { color: '#9333ea' }]}>Completed</Text>
-      </View>
-      <View style={[styles.statBox, { backgroundColor: cardBg, borderColor, borderWidth: isDark ? 1 : 0 }]}>
-        <View style={[styles.statIconBg, { backgroundColor: '#ffedd5' }]}><Text>🔥</Text></View>
-        <Text style={[styles.statLabel, { color: isDark ? '#cbd5e1' : '#64748b' }]}>Current Streak</Text>
-        <Text style={[styles.statValue, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>{analytics.currentStreak}</Text>
-        <Text style={[styles.statSub, { color: '#ea580c' }]}>Days</Text>
-      </View>
-      <View style={[styles.statBox, { backgroundColor: cardBg, borderColor, borderWidth: isDark ? 1 : 0 }]}>
-        <View style={[styles.statIconBg, { backgroundColor: '#dbeafe' }]}><Text>⏱️</Text></View>
-        <Text style={[styles.statLabel, { color: isDark ? '#cbd5e1' : '#64748b' }]}>Avg. Time</Text>
-        <Text style={[styles.statValue, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>{analytics.averageTimeSeconds}s</Text>
-        <Text style={[styles.statSub, { color: '#2563eb' }]}>Per Quiz</Text>
-      </View>
+      {items.map((item) => (
+        <View
+          key={item.label}
+          style={[styles.statBox, { backgroundColor: cardBg, borderColor, borderWidth: 1, minWidth: minW }]}
+        >
+          <View style={[styles.statIconBg, { backgroundColor: item.iconBg }]}>
+            <AppIcon name={item.icon} size={18} color={item.iconColor} />
+          </View>
+          <Text style={[styles.statLabel, { color: colors.textSecondary }]}>{item.label}</Text>
+          <Text style={[styles.statValue, { color: colors.textPrimary }]}>{item.value}</Text>
+          <Text style={[styles.statSub, { color: item.subColor }]}>{item.sub}</Text>
+        </View>
+      ))}
     </View>
   );
 };
 
-export const PerformanceTrendChart = ({ data, width }: { data: number[], width: number }) => {
-  const { colors, isDark } = useAppTheme();
-  const cardBg = isDark ? 'rgba(15, 10, 44, 0.88)' : '#FFFFFF';
-  const borderColor = isDark ? 'rgba(168, 85, 247, 0.2)' : 'transparent';
+export const PerformanceTrendChart = ({
+  data,
+}: {
+  data: number[] | TrendPoint[];
+  width?: number;
+}) => {
+  const { isDark } = useAppTheme();
+  const points: TrendPoint[] =
+    data.length > 0 && typeof data[0] === 'number'
+      ? (data as number[]).map((val, i) => ({ label: `Q${i + 1}`, percentage: val }))
+      : (data as TrendPoint[]);
 
   return (
-    <View style={[styles.chartCard, { backgroundColor: cardBg, borderColor, borderWidth: isDark ? 1 : 0 }]}>
-      <View style={styles.chartHeader}>
-        <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Performance Trend</Text>
-        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>Last 10 Quizzes ⌄</Text>
-      </View>
-      {data.length > 0 ? (
-        <LineChart
-          data={{
-            labels: data.map((_, i) => `Q${i + 1}`),
-            datasets: [{ data: data }]
-          }}
-          width={width - 40} // Padding
-          height={180}
-          chartConfig={{
-            backgroundColor: isDark ? 'transparent' : '#ffffff',
-            backgroundGradientFrom: isDark ? 'transparent' : '#ffffff',
-            backgroundGradientTo: isDark ? 'transparent' : '#ffffff',
-            backgroundGradientFromOpacity: 0,
-            backgroundGradientToOpacity: 0,
-            decimalPlaces: 0,
-            color: (opacity = 1) => `rgba(139, 92, 246, ${opacity})`,
-            labelColor: (opacity = 1) => isDark ? `rgba(203, 213, 225, ${opacity})` : `rgba(100, 116, 139, ${opacity})`,
-            style: { borderRadius: 16 },
-            propsForDots: { r: "4", strokeWidth: "2", stroke: "#8b5cf6" },
-            propsForBackgroundLines: { strokeWidth: 1, stroke: isDark ? '#334155' : '#f1f5f9' },
-          }}
-          bezier
-          style={{ marginVertical: 12, borderRadius: 16, marginLeft: -16 }}
-          withVerticalLines={false}
-        />
-      ) : (
-         <Text style={{ color: '#94a3b8', padding: 20, textAlign: 'center' }}>Not enough data</Text>
-      )}
+    <View style={{ marginBottom: 16 }}>
+      <PerformanceLineChart
+        data={points}
+        title="Performance Trend"
+        subtitle="Score progression across your recent quizzes"
+        isDark={isDark}
+      />
     </View>
   );
 };
 
 export const SubjectPerformanceList = ({ subjects }: { subjects: any[] }) => {
   const { colors, isDark } = useAppTheme();
-  const icons: Record<string, string> = { Mathematics: '🧮', Science: '🔬', English: '📖', History: '🏛️', Geography: '🌍' };
-  const cardBg = isDark ? 'rgba(15, 10, 44, 0.88)' : '#FFFFFF';
-  const borderColor = isDark ? 'rgba(168, 85, 247, 0.2)' : 'transparent';
-  
+  const cardBg = isDark ? 'rgba(15, 10, 44, 0.92)' : colors.card;
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.18)' : colors.border;
+
   return (
-    <View style={[styles.chartCard, { backgroundColor: cardBg, borderColor, borderWidth: isDark ? 1 : 0 }]}>
+    <View style={[styles.chartCard, { backgroundColor: cardBg, borderColor, borderWidth: 1 }]}>
       <View style={styles.chartHeader}>
-        <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Subject Performance</Text>
-        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>View all</Text>
+        <View>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Subject Performance</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+            Average mastery by subject
+          </Text>
+        </View>
+        <View style={[styles.headerPill, { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : colors.primaryLight }]}>
+          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700' }}>
+            {subjects.length} {subjects.length === 1 ? 'Subject' : 'Subjects'}
+          </Text>
+        </View>
       </View>
-      <View style={{ marginTop: 12 }}>
-        {subjects.map((sub, i) => (
-          <View key={i} style={styles.subjectRow}>
-            <View style={[styles.subjectIcon, { backgroundColor: isDark ? '#1e1b4b' : '#f8fafc' }]}>
-              <Text style={{fontSize: 20}}>{icons[sub.subject] || '📚'}</Text>
-            </View>
-            <View style={styles.subjectInfo}>
-              <Text style={[styles.subjectName, { color: isDark ? '#FFFFFF' : '#334155' }]}>{sub.subject}</Text>
-              <View style={[styles.subjectBarBg, { backgroundColor: isDark ? '#334155' : '#e2e8f0' }]}>
-                <View style={[styles.subjectBarFill, { width: `${sub.averagePercentage}%`, backgroundColor: colors.primary }]} />
+
+      <View style={{ marginTop: 14, gap: 12 }}>
+        {subjects.map((sub, i) => {
+          const pct = Math.min(Math.max(Math.round(sub.averagePercentage ?? 0), 0), 100);
+          const barColor = pct >= 75 ? colors.success : pct >= 40 ? colors.primary : colors.error;
+          return (
+            <View key={sub.subject || i} style={styles.subjectRow}>
+              <View style={[styles.subjectIcon, { backgroundColor: isDark ? '#1e1b4b' : '#F1F5F9' }]}>
+                <AppIcon name="book" size={16} color={barColor} />
+              </View>
+              <View style={styles.subjectInfo}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <Text style={[styles.subjectName, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {sub.subject}
+                  </Text>
+                  <Text style={[styles.subjectScore, { color: barColor }]}>{sub.averagePercentage}%</Text>
+                </View>
+                <View style={[styles.subjectBarBg, { backgroundColor: isDark ? '#334155' : '#E2E8F0' }]}>
+                  <View style={[styles.subjectBarFill, { width: `${Math.max(pct, 3)}%`, backgroundColor: barColor }]} />
+                </View>
               </View>
             </View>
-            <Text style={[styles.subjectScore, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>{sub.averagePercentage}%</Text>
-          </View>
-        ))}
-        {subjects.length === 0 && <Text style={{ color: '#94a3b8', textAlign: 'center', padding: 10 }}>No data</Text>}
+          );
+        })}
+        {subjects.length === 0 && (
+          <Text style={{ color: colors.textMuted, textAlign: 'center', paddingVertical: 16, fontSize: 13 }}>
+            No subject data available yet
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -159,26 +274,61 @@ export const SubjectPerformanceList = ({ subjects }: { subjects: any[] }) => {
 
 export const StrengthsAndWeaknesses = ({ strength, weakness, strScore, weakScore }: any) => {
   const { colors, isDark } = useAppTheme();
-  const cardBg = isDark ? 'rgba(15, 10, 44, 0.88)' : '#FFFFFF';
-  const borderColor = isDark ? 'rgba(168, 85, 247, 0.2)' : 'transparent';
+  const cardBg = isDark ? 'rgba(15, 10, 44, 0.92)' : colors.card;
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.18)' : colors.border;
+
   return (
-    <View style={[styles.chartCard, { backgroundColor: cardBg, borderColor, borderWidth: isDark ? 1 : 0, flex: 1 }]}>
-      <View style={styles.chartHeader}>
-        <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Strengths & Weak Areas</Text>
-        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>View all</Text>
-      </View>
-      <View style={{ marginTop: 16 }}>
-        <Text style={{ fontSize: 11, color: '#16a34a', fontWeight: '700' }}>Top Strength</Text>
+    <View style={[styles.chartCard, { backgroundColor: cardBg, borderColor, borderWidth: 1, flex: 1 }]}>
+      <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Strengths & Focus Areas</Text>
+      <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+        Highest and lowest performing subjects
+      </Text>
+
+      <View
+        style={[
+          styles.focusTile,
+          {
+            marginTop: 14,
+            backgroundColor: isDark ? 'rgba(22, 163, 74, 0.1)' : '#F0FDF4',
+            borderColor: isDark ? 'rgba(34, 197, 94, 0.3)' : '#BBF7D0',
+          },
+        ]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+          <AppIcon name="trendingUp" size={14} color={colors.success} />
+          <Text style={{ fontSize: 11, color: colors.success, fontWeight: '700', letterSpacing: 0.4 }}>
+            TOP STRENGTH
+          </Text>
+        </View>
         <View style={styles.swRow}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: isDark ? '#FFFFFF' : '#0f172a' }}>{strength || 'N/A'}</Text>
-          <View style={[styles.badge, { backgroundColor: '#dcfce7' }]}><Text style={{ color: '#16a34a', fontSize: 12, fontWeight: '700' }}>{strScore || 0}%</Text></View>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }}>{strength || 'N/A'}</Text>
+          <View style={[styles.badge, { backgroundColor: colors.successBg }]}>
+            <Text style={{ color: colors.successText, fontSize: 12, fontWeight: '700' }}>{strScore || 0}%</Text>
+          </View>
         </View>
       </View>
-      <View style={{ marginTop: 16 }}>
-        <Text style={{ fontSize: 11, color: '#dc2626', fontWeight: '700' }}>Needs Improvement</Text>
+
+      <View
+        style={[
+          styles.focusTile,
+          {
+            marginTop: 10,
+            backgroundColor: isDark ? 'rgba(239, 68, 68, 0.1)' : '#FEF2F2',
+            borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#FECACA',
+          },
+        ]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+          <AppIcon name="alert" size={14} color={colors.error} />
+          <Text style={{ fontSize: 11, color: colors.error, fontWeight: '700', letterSpacing: 0.4 }}>
+            NEEDS IMPROVEMENT
+          </Text>
+        </View>
         <View style={styles.swRow}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: isDark ? '#FFFFFF' : '#0f172a' }}>{weakness || 'N/A'}</Text>
-          <View style={[styles.badge, { backgroundColor: '#fee2e2' }]}><Text style={{ color: '#dc2626', fontSize: 12, fontWeight: '700' }}>{weakScore || 0}%</Text></View>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }}>{weakness || 'N/A'}</Text>
+          <View style={[styles.badge, { backgroundColor: colors.errorBg }]}>
+            <Text style={{ color: colors.errorText, fontSize: 12, fontWeight: '700' }}>{weakScore || 0}%</Text>
+          </View>
         </View>
       </View>
     </View>
@@ -186,113 +336,150 @@ export const StrengthsAndWeaknesses = ({ strength, weakness, strScore, weakScore
 };
 
 export const AnswerDistribution = ({ dist }: any) => {
-  const { isDark } = useAppTheme();
-  const total = dist.correct + dist.incorrect + dist.skipped || 1;
-  const cPerc = Math.round((dist.correct / total) * 100);
-  const iPerc = Math.round((dist.incorrect / total) * 100);
-  const sPerc = Math.round((dist.skipped / total) * 100);
-  
+  const { colors, isDark } = useAppTheme();
   const data = [
-    { name: 'Correct', count: dist.correct, color: '#3b82f6', legendFontColor: isDark ? '#cbd5e1' : '#475569', legendFontSize: 11 },
-    { name: 'Incorrect', count: dist.incorrect, color: '#ef4444', legendFontColor: isDark ? '#cbd5e1' : '#475569', legendFontSize: 11 },
-    { name: 'Skipped', count: dist.skipped, color: '#f59e0b', legendFontColor: isDark ? '#cbd5e1' : '#475569', legendFontSize: 11 },
-  ].filter(d => d.count > 0);
-
-  const cardBg = isDark ? 'rgba(15, 10, 44, 0.88)' : '#FFFFFF';
-  const borderColor = isDark ? 'rgba(168, 85, 247, 0.2)' : 'transparent';
+    { label: 'Correct', value: dist?.correct || 0, color: colors.success },
+    { label: 'Incorrect', value: dist?.incorrect || 0, color: colors.error },
+    { label: 'Skipped', value: dist?.skipped || 0, color: colors.warning },
+  ].filter((d) => d.value > 0);
 
   return (
-    <View style={[styles.chartCard, { backgroundColor: cardBg, borderColor, borderWidth: isDark ? 1 : 0, flex: 1 }]}>
-      <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Answer Distribution</Text>
-      {data.length > 0 ? (
-        <PieChart
-          data={data}
-          width={180}
-          height={100}
-          chartConfig={{ color: () => '#000' }}
-          accessor={"count"}
-          backgroundColor={"transparent"}
-          paddingLeft={"20"}
-          absolute
-          hasLegend={false}
-          style={{ alignSelf: 'center', marginTop: 10 }}
-        />
-      ) : (
-        <Text style={{ color: '#94a3b8', marginTop: 30, textAlign: 'center' }}>No data</Text>
-      )}
-      <View style={styles.legendContainer}>
-         <View style={styles.legendRow}><View style={[styles.legendDot, {backgroundColor: '#3b82f6'}]}/><Text style={[styles.legendText, { color: isDark ? '#cbd5e1' : '#475569' }]}>Correct ({cPerc}%)</Text></View>
-         <View style={styles.legendRow}><View style={[styles.legendDot, {backgroundColor: '#ef4444'}]}/><Text style={[styles.legendText, { color: isDark ? '#cbd5e1' : '#475569' }]}>Incorrect ({iPerc}%)</Text></View>
-         <View style={styles.legendRow}><View style={[styles.legendDot, {backgroundColor: '#f59e0b'}]}/><Text style={[styles.legendText, { color: isDark ? '#cbd5e1' : '#475569' }]}>Skipped ({sPerc}%)</Text></View>
-      </View>
+    <View style={{ flex: 1, marginBottom: 16 }}>
+      <TeacherPieChart
+        title="Answer Breakdown"
+        subtitle="Correct vs incorrect responses"
+        data={data}
+        centerLabel="Marks"
+        isDark={isDark}
+      />
     </View>
   );
 };
 
 export const RecentActivityList = ({ activity }: { activity: any[] }) => {
   const { colors, isDark } = useAppTheme();
-  const cardBg = isDark ? 'rgba(15, 10, 44, 0.88)' : '#FFFFFF';
-  const borderColor = isDark ? 'rgba(168, 85, 247, 0.2)' : 'transparent';
+  const cardBg = isDark ? 'rgba(15, 10, 44, 0.92)' : colors.card;
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.18)' : colors.border;
+
   return (
-    <View style={[styles.chartCard, { backgroundColor: cardBg, borderColor, borderWidth: isDark ? 1 : 0, marginBottom: 30 }]}>
+    <View style={[styles.chartCard, { backgroundColor: cardBg, borderColor, borderWidth: 1, marginBottom: 24 }]}>
       <View style={styles.chartHeader}>
-        <Text style={[styles.sectionTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Recent Quiz Activity</Text>
-        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '600' }}>View all</Text>
+        <View>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recent Quiz Attempts</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12, marginTop: 2 }}>
+            Latest submissions and accuracy
+          </Text>
+        </View>
+        <View style={[styles.headerPill, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.16)' : colors.secondaryLight }]}>
+          <Text style={{ color: colors.secondary, fontSize: 11, fontWeight: '700' }}>
+            {activity.length} Shown
+          </Text>
+        </View>
       </View>
+
       <View style={{ marginTop: 12 }}>
-        {activity.map((item, i) => (
-          <View key={i} style={[styles.activityRow, { borderBottomColor: isDark ? '#334155' : '#f1f5f9', borderBottomWidth: i === activity.length - 1 ? 0 : 1 }]}>
-            <View style={[styles.activityIconBg, { backgroundColor: isDark ? '#3b0764' : '#f3e8ff' }]}><Text style={{fontSize: 20}}>📋</Text></View>
-            <View style={styles.activityInfo}>
-              <Text style={[styles.activityTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>{item.quizTitle}</Text>
-              <Text style={{ color: '#94a3b8', fontSize: 12 }}>
-                {new Date(item.completedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} • {item.timeSeconds}s/q
-              </Text>
+        {activity.map((item, i) => {
+          const pct = Math.round(item.percentage ?? 0);
+          const passed = pct >= 40;
+          return (
+            <View
+              key={item.id || i}
+              style={[
+                styles.activityRow,
+                {
+                  borderBottomColor: borderColor,
+                  borderBottomWidth: i === activity.length - 1 ? 0 : 1,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.activityIconBg,
+                  { backgroundColor: passed ? (isDark ? 'rgba(34, 197, 94, 0.15)' : '#DCFCE7') : (isDark ? 'rgba(239, 68, 68, 0.15)' : '#FEE2E2') },
+                ]}
+              >
+                <AppIcon name={passed ? 'check' : 'alert'} size={16} color={passed ? colors.success : colors.error} />
+              </View>
+
+              <View style={styles.activityInfo}>
+                <Text style={[styles.activityTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {item.studentName ? `${item.studentName} • ${item.quizTitle}` : item.quizTitle}
+                </Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                  {new Date(item.completedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  {item.timeSeconds ? ` • ${Math.round(item.timeSeconds)}s` : ''}
+                </Text>
+              </View>
+
+              <View style={[styles.badge, { backgroundColor: passed ? colors.successBg : colors.errorBg }]}>
+                <Text style={{ color: passed ? colors.successText : colors.errorText, fontSize: 12, fontWeight: '700' }}>
+                  {pct}%
+                </Text>
+              </View>
             </View>
-            <View style={[styles.badge, { backgroundColor: '#dcfce7', marginRight: 10 }]}><Text style={{ color: '#16a34a', fontSize: 12, fontWeight: '700' }}>{Math.round(item.percentage)}%</Text></View>
-            <Text style={{ color: '#94a3b8', fontSize: 20 }}>›</Text>
-          </View>
-        ))}
-        {activity.length === 0 && <Text style={{ color: '#94a3b8', textAlign: 'center', padding: 10 }}>No recent activity</Text>}
+          );
+        })}
+        {activity.length === 0 && (
+          <Text style={{ color: colors.textMuted, textAlign: 'center', paddingVertical: 16, fontSize: 13 }}>
+            No recent activity for the selected filters
+          </Text>
+        )}
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 16 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 12 },
   headerTitle: { fontWeight: '800' },
   headerSub: { fontWeight: '500' },
-  bellIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center' },
-  notificationDot: { position: 'absolute', top: 10, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: '#ef4444' },
-  heroCard: { borderRadius: 20, padding: 24, ...shadows.card, marginBottom: 20, overflow: 'hidden' },
-  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  progressBarBg: { height: 6, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 3, marginTop: 24 },
-  progressBarFill: { height: '100%', backgroundColor: '#4ade80', borderRadius: 3 },
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 20 },
-  statBox: { flex: 1, minWidth: '45%', borderRadius: 16, padding: 16, ...shadows.soft },
-  statIconBg: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-  statLabel: { fontSize: 13, fontWeight: '600', marginBottom: 6 },
-  statValue: { fontSize: 24, fontWeight: '800', marginBottom: 6 },
-  statSub: { fontSize: 12, fontWeight: '700' },
-  chartCard: { borderRadius: 20, padding: 20, ...shadows.soft, marginBottom: 20 },
-  chartHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  headerActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  bellIcon: { width: 42, height: 42, borderRadius: 21, justifyContent: 'center', alignItems: 'center' },
+  notificationDot: { position: 'absolute', top: 9, right: 10, width: 7, height: 7, borderRadius: 4 },
+  heroCard: { borderRadius: radii.xl, padding: 22, ...shadows.card, marginBottom: 16, overflow: 'hidden' },
+  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
+  heroIconBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  progressBarBg: { height: 7, backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 4, marginTop: 18, overflow: 'hidden' },
+  progressBarFill: { height: '100%', backgroundColor: '#4ADE80', borderRadius: 4 },
+  heroMetaRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
+  heroMetaText: { color: '#DBEAFE', fontSize: 12, fontWeight: '600' },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
+  statBox: { flex: 1, borderRadius: radii.lg, padding: 16, ...shadows.card },
+  statIconBg: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
+  statLabel: { fontSize: 12, fontWeight: '600', marginBottom: 4 },
+  statValue: { fontSize: 22, fontWeight: '800', marginBottom: 2 },
+  statSub: { fontSize: 11, fontWeight: '700' },
+  chartCard: { borderRadius: radii.lg, padding: 18, ...shadows.card, marginBottom: 16 },
+  chartHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  headerPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.pill },
   sectionTitle: { fontSize: 16, fontWeight: '700' },
-  subjectRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 8 },
-  subjectIcon: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  subjectInfo: { flex: 1, marginRight: 16 },
-  subjectName: { fontSize: 14, fontWeight: '600', marginBottom: 8 },
-  subjectBarBg: { height: 6, backgroundColor: '#e2e8f0', borderRadius: 3 },
-  subjectBarFill: { height: '100%', borderRadius: 3 },
-  subjectScore: { fontSize: 15, fontWeight: '700', width: 40, textAlign: 'right' },
-  swRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  legendContainer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 12 },
-  legendRow: { flexDirection: 'row', alignItems: 'center' },
-  legendDot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
-  legendText: { fontSize: 11, fontWeight: '500' },
-  activityRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
-  activityIconBg: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  subjectRow: { flexDirection: 'row', alignItems: 'center' },
+  subjectIcon: { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  subjectInfo: { flex: 1 },
+  subjectName: { fontSize: 13, fontWeight: '600', flex: 1, marginRight: 8 },
+  subjectBarBg: { height: 7, borderRadius: 4, overflow: 'hidden' },
+  subjectBarFill: { height: '100%', borderRadius: 4 },
+  subjectScore: { fontSize: 13, fontWeight: '700' },
+  focusTile: { padding: 12, borderRadius: radii.md, borderWidth: 1 },
+  swRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  activityRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, gap: 12 },
+  activityIconBg: { width: 36, height: 36, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   activityInfo: { flex: 1 },
-  activityTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 }
+  activityTitle: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
 });

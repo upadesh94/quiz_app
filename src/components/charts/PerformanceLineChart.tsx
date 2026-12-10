@@ -1,48 +1,167 @@
-import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { TrendPoint } from '../../types/models';
+import { useAppTheme, radii, shadows } from '../../utils/theme';
 
 type Props = {
   data: TrendPoint[];
+  title?: string;
+  subtitle?: string;
   isDark?: boolean;
 };
 
-export function PerformanceLineChart({ data, isDark = false }: Props) {
+export function PerformanceLineChart({
+  data,
+  title = 'Performance Trend',
+  subtitle = 'Score progression across recent attempts',
+  isDark: isDarkProp,
+}: Props) {
+  const { colors, isDark: isDarkTheme } = useAppTheme();
+  const isDark = isDarkProp ?? isDarkTheme;
+  const [chartWidth, setChartWidth] = useState(300);
+
+  const onLayout = (e: LayoutChangeEvent) => {
+    const w = Math.max(220, Math.floor(e.nativeEvent.layout.width));
+    if (w !== chartWidth) setChartWidth(w);
+  };
+
+  const cardBg = isDark ? 'rgba(15, 10, 44, 0.92)' : colors.card;
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.18)' : colors.border;
+
   if (data.length === 0) {
     return (
-      <View style={[styles.emptyState, isDark && styles.emptyStateDark]}>
-        <Text style={[styles.emptyStateText, isDark && styles.textDark]}>No attempts yet. Complete quizzes to see your trend.</Text>
+      <View style={[styles.container, { backgroundColor: cardBg, borderColor }]}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
+        <View style={styles.emptyBox}>
+          <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+            No attempts match the current filter. Complete quizzes or adjust filters to view the trend.
+          </Text>
+        </View>
       </View>
     );
   }
 
-  const highest = Math.max(...data.map((item) => item.percentage), 1);
+  const svgHeight = 190;
+  const padLeft = 34;
+  const padRight = 16;
+  const padTop = 20;
+  const padBottom = 28;
+  const plotW = Math.max(chartWidth - padLeft - padRight, 120);
+  const plotH = svgHeight - padTop - padBottom;
+
+  const points = data.map((point, idx) => {
+    const clamped = Math.min(Math.max(Number(point.percentage) || 0, 0), 100);
+    const x =
+      data.length === 1
+        ? padLeft + plotW / 2
+        : padLeft + (idx / (data.length - 1)) * plotW;
+    const y = padTop + plotH - (clamped / 100) * plotH;
+    return { x, y, value: Math.round(clamped), label: point.label };
+  });
+
+  const linePath = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ');
+
+  const areaPath =
+    points.length > 1
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
+      : '';
+
+  const accentColor = isDark ? '#60A5FA' : colors.primary;
+  const gridColor = isDark ? 'rgba(148, 163, 184, 0.15)' : '#E2E8F0';
+  const axisLabelColor = isDark ? '#94A3B8' : '#64748B';
 
   return (
-    <View style={[styles.container, isDark && styles.containerDark]}>
-      <Text style={[styles.title, isDark && styles.titleDark]}>Recent Performance Trend</Text>
-      <View style={styles.chartRow}>
-        {data.map((point) => {
-          const heightPercentage = Math.max((point.percentage / highest) * 100, 6);
+    <View style={[styles.container, { backgroundColor: cardBg, borderColor }]}>
+      <View style={styles.headerRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
+        </View>
+        <View style={[styles.pill, { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : colors.primaryLight }]}>
+          <Text style={{ color: accentColor, fontSize: 11, fontWeight: '700' }}>
+            Last {data.length} {data.length === 1 ? 'Attempt' : 'Attempts'}
+          </Text>
+        </View>
+      </View>
 
-          return (
-            <View key={point.label} style={styles.column}>
-              <Text style={[styles.valueLabel, isDark && styles.textDark]}>{point.percentage}%</Text>
-              <View style={[styles.columnTrack, isDark && styles.columnTrackDark]}>
-                <View
-                  style={[
-                    styles.columnFill,
-                    isDark && styles.columnFillDark,
-                    {
-                      height: `${heightPercentage}%`,
-                    },
-                  ]}
+      <View onLayout={onLayout} style={styles.svgWrapper}>
+        <Svg width={chartWidth} height={svgHeight}>
+          <Defs>
+            <LinearGradient id="trendAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor={accentColor} stopOpacity="0.28" />
+              <Stop offset="100%" stopColor={accentColor} stopOpacity="0.02" />
+            </LinearGradient>
+          </Defs>
+
+          {[0, 50, 100].map((tick) => {
+            const y = padTop + plotH - (tick / 100) * plotH;
+            return (
+              <React.Fragment key={tick}>
+                <Line
+                  x1={padLeft}
+                  y1={y}
+                  x2={padLeft + plotW}
+                  y2={y}
+                  stroke={gridColor}
+                  strokeWidth={1}
+                  strokeDasharray="4 4"
                 />
-              </View>
-              <Text style={[styles.xLabel, isDark && styles.textDark]}>{point.label}</Text>
-            </View>
-          );
-        })}
+                <SvgText
+                  x={padLeft - 6}
+                  y={y + 4}
+                  fontSize="10"
+                  fill={axisLabelColor}
+                  textAnchor="end"
+                  fontWeight="600"
+                >
+                  {tick}%
+                </SvgText>
+              </React.Fragment>
+            );
+          })}
+
+          {areaPath ? <Path d={areaPath} fill="url(#trendAreaGrad)" /> : null}
+          {points.length > 1 ? (
+            <Path d={linePath} fill="none" stroke={accentColor} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+          ) : null}
+
+          {points.map((pt, idx) => (
+            <React.Fragment key={`${pt.label}-${idx}`}>
+              <Circle
+                cx={pt.x}
+                cy={pt.y}
+                r={4.5}
+                fill={cardBg}
+                stroke={accentColor}
+                strokeWidth={2.5}
+              />
+              <SvgText
+                x={pt.x}
+                y={Math.max(pt.y - 9, 12)}
+                fontSize="10"
+                fill={colors.textPrimary}
+                textAnchor="middle"
+                fontWeight="700"
+              >
+                {pt.value}%
+              </SvgText>
+              <SvgText
+                x={pt.x}
+                y={svgHeight - 8}
+                fontSize="10"
+                fill={axisLabelColor}
+                textAnchor="middle"
+                fontWeight="600"
+              >
+                {pt.label}
+              </SvgText>
+            </React.Fragment>
+          ))}
+        </Svg>
       </View>
     </View>
   );
@@ -50,78 +169,41 @@ export function PerformanceLineChart({ data, isDark = false }: Props) {
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: 16,
-    padding: 16,
-    backgroundColor: '#ffffff',
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    padding: 18,
+    ...shadows.card,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
   },
   title: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 12,
   },
-  chartRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    gap: 8,
+  subtitle: {
+    fontSize: 12,
+    marginTop: 2,
   },
-  column: {
-    flex: 1,
+  pill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+  },
+  svgWrapper: {
+    width: '100%',
+    marginTop: 4,
+  },
+  emptyBox: {
+    paddingVertical: 28,
     alignItems: 'center',
   },
-  valueLabel: {
-    fontSize: 11,
-    color: '#334155',
-    marginBottom: 4,
-  },
-  columnTrack: {
-    width: '100%',
-    height: 110,
-    borderRadius: 999,
-    justifyContent: 'flex-end',
-    backgroundColor: '#dbeafe',
-    overflow: 'hidden',
-  },
-  columnFill: {
-    width: '100%',
-    backgroundColor: '#2563eb',
-  },
-  xLabel: {
-    marginTop: 6,
-    fontSize: 11,
-    color: '#334155',
-    fontWeight: '600',
-  },
-  emptyState: {
-    borderRadius: 16,
-    padding: 16,
-    backgroundColor: '#ffffff',
-  },
-  emptyStateText: {
-    color: '#475569',
-    fontSize: 14,
-  },
-  containerDark: {
-    backgroundColor: 'rgba(15, 10, 44, 0.88)',
-    borderColor: 'rgba(168, 85, 247, 0.35)',
-    borderWidth: 1,
-  },
-  titleDark: {
-    color: '#FFFFFF',
-  },
-  textDark: {
-    color: '#cbd5e1',
-  },
-  columnTrackDark: {
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
-  },
-  columnFillDark: {
-    backgroundColor: '#8b5cf6',
-  },
-  emptyStateDark: {
-    backgroundColor: 'rgba(15, 10, 44, 0.88)',
-    borderColor: 'rgba(168, 85, 247, 0.35)',
-    borderWidth: 1,
+  emptyText: {
+    fontSize: 13,
+    textAlign: 'center',
   },
 });

@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { useAppTheme, radii } from '../../utils/theme';
 import { useResponsive } from '../../utils/responsive';
 import { CustomButton } from './CustomButton';
+import { AppIcon } from './AppIcon';
 
 export type EmptyStateProps = {
   title?: string;
@@ -41,7 +42,7 @@ export function EmptyState({
         {icon ? (
           icon
         ) : (
-          <Text style={[styles.iconText, { color: colors.textMuted }]}>📋</Text>
+          <AppIcon name="book" size={24} color={colors.textMuted} />
         )}
       </View>
 

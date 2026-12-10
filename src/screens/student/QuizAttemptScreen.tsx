@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { QuestionCard } from '../../components/quiz/QuestionCard';
 import { CustomButton } from '../../components/common/CustomButton';
+import { FadeInView } from '../../components/common/Motion';
 import { RootStackParamList } from '../../navigation/types';
 import { Question } from '../../types/models';
 import { QuestionService } from '../../services/quiz/QuestionService';
@@ -307,12 +308,14 @@ export function QuizAttemptScreen({ navigation, route }: Props) {
               ) : null}
             </View>
             
-            <QuestionCard
-              question={`${currentQuestionIndex + 1}. ${currentQuestion.question}`}
-              options={currentQuestion.options}
-              selectedOption={answers[currentQuestion.id]}
-              onSelect={onSelectOption}
-            />
+            <FadeInView key={currentQuestion.id} duration={180} slideY={0} slideX={8}>
+              <QuestionCard
+                question={`${currentQuestionIndex + 1}. ${currentQuestion.question}`}
+                options={currentQuestion.options}
+                selectedOption={answers[currentQuestion.id]}
+                onSelect={onSelectOption}
+              />
+            </FadeInView>
 
             <View style={{ flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg }}>
               <Pressable

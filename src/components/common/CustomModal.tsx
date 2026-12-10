@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, Modal, Pressable, ScrollView } from 'react-nati
 import { useAppTheme, radii, shadows } from '../../utils/theme';
 import { useResponsive } from '../../utils/responsive';
 import { CustomButton } from './CustomButton';
+import { AnimatedModalContent } from './Motion';
 
 export type CustomModalProps = PropsWithChildren & {
   visible: boolean;
@@ -37,13 +38,14 @@ export function CustomModal({
     <Modal
       transparent
       visible={visible}
-      animationType="fade"
+      animationType="none"
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
         <Pressable style={styles.backdropPressable} onPress={onClose} />
 
-        <View
+        <AnimatedModalContent
+          visible={visible}
           style={[
             styles.dialog,
             {
@@ -116,7 +118,7 @@ export function CustomModal({
               )}
             </View>
           )}
-        </View>
+        </AnimatedModalContent>
       </View>
     </Modal>
   );

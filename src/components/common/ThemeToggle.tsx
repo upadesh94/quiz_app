@@ -1,9 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { toggleTheme } from '../../store/slices/themeSlice';
 import { useAppTheme, shadows } from '../../utils/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScalePressable } from './Motion';
+import { AppIcon } from './AppIcon';
 
 export function ThemeToggle() {
   const dispatch = useDispatch();
@@ -11,23 +13,29 @@ export function ThemeToggle() {
   const insets = useSafeAreaInsets();
 
   return (
-    <Pressable
+    <ScalePressable
+      scaleTo={0.92}
       onPress={() => dispatch(toggleTheme())}
+      accessibilityRole="button"
+      accessibilityLabel={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+      wrapperStyle={[styles.wrapper, { top: Math.max(insets.top + 12, 24) }]}
       style={[
         styles.container,
         { backgroundColor: isDark ? 'rgba(15, 10, 44, 0.88)' : colors.card, borderColor: isDark ? 'rgba(168, 85, 247, 0.35)' : colors.border },
-        { top: Math.max(insets.top + 12, 24) }
       ]}
     >
-      <Text style={{ fontSize: 20 }}>{isDark ? '☀️' : '🌙'}</Text>
-    </Pressable>
+      <AppIcon name={isDark ? 'sun' : 'moon'} size={20} color={isDark ? '#FBBF24' : colors.textPrimary} />
+    </ScalePressable>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  wrapper: {
     position: 'absolute',
     right: 24,
+    zIndex: 9999,
+  },
+  container: {
     width: 50,
     height: 50,
     borderRadius: 25,
@@ -35,6 +43,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     ...shadows.card,
-    zIndex: 9999,
   },
 });

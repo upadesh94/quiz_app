@@ -1,7 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useResponsive } from '../../utils/responsive';
-import { colors, radii, shadows } from '../../utils/theme';
+import { useAppTheme, radii, shadows } from '../../utils/theme';
 
 type OptionSelectorProps = {
   options: string[];
@@ -11,6 +11,7 @@ type OptionSelectorProps = {
 
 export function OptionSelector({ options, selectedOption, onSelect }: OptionSelectorProps) {
   const { fontSize, spacing } = useResponsive();
+  const { colors, isDark } = useAppTheme();
   const optionLabels = ['A', 'B', 'C', 'D', 'E', 'F'];
 
   return (
@@ -23,22 +24,33 @@ export function OptionSelector({ options, selectedOption, onSelect }: OptionSele
             onPress={() => onSelect(option)}
             style={({ pressed }) => [
               styles.option,
-              selected && styles.selected,
               {
+                borderColor: selected ? colors.primary : colors.border,
+                backgroundColor: selected
+                  ? (isDark ? 'rgba(59, 130, 246, 0.18)' : '#EFF6FF')
+                  : colors.card,
                 padding: spacing.md,
                 marginBottom: spacing.md,
                 transform: [{ scale: pressed ? 0.99 : 1 }],
               },
+              Platform.OS === 'web'
+                ? ({ cursor: 'pointer', transition: 'transform 100ms ease, border-color 140ms ease, background-color 140ms ease' } as any)
+                : null,
             ]}
           >
             <View style={styles.row}>
               <View
                 style={[
                   styles.optionBadge,
-                  selected ? styles.optionBadgeSelected : null,
+                  {
+                    borderColor: selected ? colors.primary : colors.border,
+                    backgroundColor: selected
+                      ? (isDark ? 'rgba(59, 130, 246, 0.28)' : '#DBEAFE')
+                      : (isDark ? '#0F172A' : '#F1F5F9'),
+                  },
                 ]}
               >
-                <Text style={[styles.optionBadgeText, selected ? styles.optionBadgeTextSelected : null]}>
+                <Text style={{ color: selected ? colors.primary : colors.textSecondary, fontWeight: '700' }}>
                   {optionLabels[index] ?? `${index + 1}`}
                 </Text>
               </View>
@@ -47,6 +59,7 @@ export function OptionSelector({ options, selectedOption, onSelect }: OptionSele
                 style={[
                   styles.text,
                   {
+                    color: colors.textPrimary,
                     fontSize: fontSize.base,
                     fontWeight: selected ? '700' : '500',
                     userSelect: 'none',
@@ -55,7 +68,7 @@ export function OptionSelector({ options, selectedOption, onSelect }: OptionSele
               >
                 {option}
               </Text>
-              {selected ? <Text style={styles.check}>✓</Text> : null}
+              {selected ? <Text style={[styles.check, { color: colors.primary }]}>✓</Text> : null}
             </View>
           </Pressable>
         );
@@ -67,14 +80,8 @@ export function OptionSelector({ options, selectedOption, onSelect }: OptionSele
 const styles = StyleSheet.create({
   option: {
     borderWidth: 2,
-    borderColor: colors.border,
     borderRadius: radii.md,
-    backgroundColor: colors.card,
     ...shadows.soft,
-  },
-  selected: {
-    borderColor: colors.primary,
-    backgroundColor: '#EFF6FF',
   },
   row: {
     flexDirection: 'row',
@@ -85,29 +92,14 @@ const styles = StyleSheet.create({
     height: 30,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
-    backgroundColor: '#F1F5F9',
-  },
-  optionBadgeSelected: {
-    backgroundColor: '#DBEAFE',
-    borderColor: colors.primary,
-  },
-  optionBadgeText: {
-    color: colors.textSecondary,
-    fontWeight: '700',
-  },
-  optionBadgeTextSelected: {
-    color: colors.primary,
   },
   text: {
-    color: colors.textPrimary,
     flex: 1,
   },
   check: {
-    color: colors.primary,
     fontWeight: '800',
     fontSize: 16,
   },

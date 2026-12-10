@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StyleSheet, Text, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -11,6 +11,9 @@ import { PerformanceAnalyticsScreen } from '../screens/student/PerformanceAnalyt
 import { ProfileScreen } from '../screens/common/ProfileScreen';
 import { NotificationsScreen } from '../screens/common/NotificationsScreen';
 import { useAppTheme, radii } from '../utils/theme';
+import { AppIcon, AppIconName } from '../components/common/AppIcon';
+import { useAppSelector } from '../hooks/useAppSelector';
+import { NotificationService } from '../services/notifications/NotificationService';
 
 export type StudentHomeStackParamList = {
   StudentDashboard: undefined;
@@ -45,14 +48,17 @@ const Tab = createBottomTabNavigator<StudentTabParamList>();
 
 function StudentTabIcon({
   focused,
-  emoji,
+  icon,
   label,
+  badgeCount = 0,
 }: {
   focused: boolean;
-  emoji: string;
+  icon: AppIconName;
   label: string;
+  badgeCount?: number;
 }) {
   const { colors, isDark } = useAppTheme();
+  const iconColor = focused ? colors.primary : isDark ? colors.textSecondary : colors.textMuted;
 
   return (
     <View
@@ -66,16 +72,19 @@ function StudentTabIcon({
         },
       ]}
     >
-      <Text style={styles.tabEmoji}>{emoji}</Text>
+      <View style={styles.iconWrap}>
+        <AppIcon name={icon} size={18} color={iconColor} />
+        {badgeCount > 0 && (
+          <View style={[styles.badge, { backgroundColor: colors.error, borderColor: colors.surface }]}>
+            <Text style={styles.badgeText}>{badgeCount > 9 ? '9+' : badgeCount}</Text>
+          </View>
+        )}
+      </View>
       <Text
         style={[
           styles.tabText,
           {
-            color: focused
-              ? colors.primary
-              : isDark
-              ? colors.textSecondary
-              : colors.textMuted,
+            color: iconColor,
             fontWeight: focused ? '700' : '500',
           },
         ]}
@@ -138,6 +147,27 @@ function StudentAnalyticsStackScreen() {
 
 export function StudentNavigator() {
   const { colors } = useAppTheme();
+  const user = useAppSelector((state) => state.auth.user);
+  const [badgeCount, setBadgeCount] = useState(0);
+
+  useEffect(() => {
+    const refreshBadge = async () => {
+      try {
+        const count = await NotificationService.getUnreadCount(user);
+        setBadgeCount(count);
+      } catch {
+        // Ignore badge refresh errors
+      }
+    };
+
+    refreshBadge();
+    const unsub = NotificationService.subscribe(refreshBadge);
+    const interval = setInterval(refreshBadge, 15000);
+    return () => {
+      unsub();
+      clearInterval(interval);
+    };
+  }, [user]);
 
   const tabBarStyle = {
     backgroundColor: colors.surface,
@@ -166,7 +196,7 @@ export function StudentNavigator() {
 
           return {
             tabBarStyle: [tabBarStyle, hideTabBar ? { display: 'none' } : null],
-            tabBarIcon: ({ focused }) => <StudentTabIcon focused={focused} emoji="🏠" label="Home" />,
+            tabBarIcon: ({ focused }) => <StudentTabIcon focused={focused} icon="home" label="Home" />,
           };
         }}
       />
@@ -179,7 +209,7 @@ export function StudentNavigator() {
 
           return {
             tabBarStyle: [tabBarStyle, hideTabBar ? { display: 'none' } : null],
-            tabBarIcon: ({ focused }) => <StudentTabIcon focused={focused} emoji="📝" label="Quizzes" />,
+            tabBarIcon: ({ focused }) => <StudentTabIcon focused={focused} icon="book" label="Quizzes" />,
           };
         }}
       />
@@ -187,21 +217,23 @@ export function StudentNavigator() {
         name="AnalyticsTab"
         component={StudentAnalyticsStackScreen}
         options={{
-          tabBarIcon: ({ focused }) => <StudentTabIcon focused={focused} emoji="📊" label="Stats" />,
+          tabBarIcon: ({ focused }) => <StudentTabIcon focused={focused} icon="chart" label="Stats" />,
         }}
       />
       <Tab.Screen
         name="NotificationsTab"
         component={NotificationsScreen}
         options={{
-          tabBarIcon: ({ focused }) => <StudentTabIcon focused={focused} emoji="🔔" label="Alerts" />,
+          tabBarIcon: ({ focused }) => (
+            <StudentTabIcon focused={focused} icon="bell" label="Alerts" badgeCount={badgeCount} />
+          ),
         }}
       />
       <Tab.Screen
         name="ProfileTab"
         component={ProfileScreen}
         options={{
-          tabBarIcon: ({ focused }) => <StudentTabIcon focused={focused} emoji="👤" label="Profile" />,
+          tabBarIcon: ({ focused }) => <StudentTabIcon focused={focused} icon="user" label="Profile" />,
         }}
       />
     </Tab.Navigator>
@@ -223,5 +255,24 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 11,
     marginTop: 2,
+  },
+  iconWrap: {
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: -6,
+    right: -8,
+    borderRadius: 8,
+    minWidth: 16,
+    height: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  badgeText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 9,
   },
 });

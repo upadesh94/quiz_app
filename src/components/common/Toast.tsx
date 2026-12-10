@@ -2,6 +2,8 @@ import React from 'react';
 import { StyleSheet, Text, View, Pressable, ViewStyle } from 'react-native';
 import { useAppTheme, radii, shadows } from '../../utils/theme';
 import { useResponsive } from '../../utils/responsive';
+import { FadeInView } from './Motion';
+import { AppIcon, AppIconName } from './AppIcon';
 
 export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
@@ -23,28 +25,28 @@ export function Toast({
   const { colors, isDark } = useAppTheme();
   const { fontSize, spacing } = useResponsive();
 
-  const getVariantStyles = () => {
+  const getVariantStyles = (): { bg: string; text: string; border: string; icon: AppIconName } => {
     switch (variant) {
       case 'success':
         return {
           bg: colors.successBg,
           text: colors.successText,
           border: colors.success,
-          badge: '✓',
+          icon: 'check',
         };
       case 'error':
         return {
           bg: colors.errorBg,
           text: colors.errorText,
           border: colors.error,
-          badge: '✕',
+          icon: 'x',
         };
       case 'warning':
         return {
           bg: colors.warningBg,
           text: colors.warningText,
           border: colors.warning,
-          badge: '⚠',
+          icon: 'alert',
         };
       case 'info':
       default:
@@ -52,7 +54,7 @@ export function Toast({
           bg: colors.infoBg,
           text: colors.infoText,
           border: colors.info,
-          badge: 'ℹ',
+          icon: 'info',
         };
     }
   };
@@ -60,41 +62,43 @@ export function Toast({
   const toastStyle = getVariantStyles();
 
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          backgroundColor: toastStyle.bg,
-          borderColor: toastStyle.border,
-          borderRadius: radii.md,
-          padding: spacing.md,
-          marginBottom: spacing.md,
-        },
-        shadows.soft,
-        style,
-      ]}
-    >
-      <View style={[styles.badgeContainer, { backgroundColor: toastStyle.border }]}>
-        <Text style={styles.badgeText}>{toastStyle.badge}</Text>
-      </View>
+    <FadeInView duration={200} slideY={-8}>
+      <View
+        style={[
+          styles.container,
+          {
+            backgroundColor: toastStyle.bg,
+            borderColor: toastStyle.border,
+            borderRadius: radii.md,
+            padding: spacing.md,
+            marginBottom: spacing.md,
+          },
+          shadows.soft,
+          style,
+        ]}
+      >
+        <View style={[styles.badgeContainer, { backgroundColor: toastStyle.border }]}>
+          <AppIcon name={toastStyle.icon} size={13} color="#FFFFFF" strokeWidth={2.5} />
+        </View>
 
-      <View style={styles.content}>
-        {title && (
-          <Text style={[styles.title, { color: toastStyle.text, fontSize: fontSize.base }]}>
-            {title}
+        <View style={styles.content}>
+          {title && (
+            <Text style={[styles.title, { color: toastStyle.text, fontSize: fontSize.base }]}>
+              {title}
+            </Text>
+          )}
+          <Text style={[styles.message, { color: toastStyle.text, fontSize: fontSize.sm }]}>
+            {message}
           </Text>
-        )}
-        <Text style={[styles.message, { color: toastStyle.text, fontSize: fontSize.sm }]}>
-          {message}
-        </Text>
-      </View>
+        </View>
 
-      {onDismiss && (
-        <Pressable onPress={onDismiss} hitSlop={8} style={styles.dismissButton}>
-          <Text style={[styles.dismissText, { color: toastStyle.text }]}>✕</Text>
-        </Pressable>
-      )}
-    </View>
+        {onDismiss && (
+          <Pressable onPress={onDismiss} hitSlop={8} style={styles.dismissButton}>
+            <Text style={[styles.dismissText, { color: toastStyle.text }]}>✕</Text>
+          </Pressable>
+        )}
+      </View>
+    </FadeInView>
   );
 }
 

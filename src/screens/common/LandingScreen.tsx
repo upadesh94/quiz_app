@@ -5,6 +5,8 @@ import { RootStackParamList } from '../../navigation/types';
 import { useResponsive } from '../../utils/responsive';
 import { useAppTheme } from '../../utils/theme';
 import { BrandLogo } from '../../components/common/BrandLogo';
+import { FadeInView } from '../../components/common/Motion';
+import { AppIcon } from '../../components/common/AppIcon';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Landing'>;
 
@@ -33,7 +35,9 @@ export function LandingScreen({ navigation }: Props) {
       {/* Header NavBar */}
       <View style={[styles.header, { paddingHorizontal: containerPadding }]}>
         <View style={styles.logoRow}>
-          <Text style={{ fontSize: 28, marginRight: 10 }}>🎓</Text>
+          <View style={{ marginRight: 10 }}>
+            <AppIcon name="graduation" size={26} color="#6366f1" />
+          </View>
           <Text style={[styles.logoText, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>
             Quiz<Text style={{ color: '#6366f1' }}>Master</Text>
           </Text>
@@ -50,13 +54,15 @@ export function LandingScreen({ navigation }: Props) {
       {/* Main Minimal Hero Section */}
       <View style={[styles.heroContainer, { paddingHorizontal: containerPadding }]}>
         {/* Brand Emblem / Logo Centerpiece */}
-        <View style={styles.logoWrapper}>
+        <FadeInView duration={240} slideY={12} style={styles.logoWrapper}>
           <BrandLogo size={isTablet ? 200 : 160} />
-        </View>
+        </FadeInView>
 
+        <FadeInView delay={60} duration={260} slideY={10} style={{ alignItems: 'center', width: '100%' }}>
         {/* Minimal Hero Tagline */}
-        <View style={[styles.tagBadge, { backgroundColor: isDark ? 'rgba(168, 85, 247, 0.12)' : '#f3e8ff' }]}>
-          <Text style={[styles.tagBadgeText, { color: isDark ? '#d8b4fe' : '#7e22ce' }]}>✨ Modern Learning Platform</Text>
+        <View style={[styles.tagBadge, { backgroundColor: isDark ? 'rgba(168, 85, 247, 0.12)' : '#f3e8ff', flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+          <AppIcon name="sparkles" size={14} color={isDark ? '#d8b4fe' : '#7e22ce'} />
+          <Text style={[styles.tagBadgeText, { color: isDark ? '#d8b4fe' : '#7e22ce' }]}>Modern Learning Platform</Text>
         </View>
 
         <Text style={[styles.mainTitle, { fontSize: isTablet ? 52 : 38, color: isDark ? '#FFFFFF' : '#0f172a' }]}>
@@ -90,8 +96,8 @@ export function LandingScreen({ navigation }: Props) {
             ]}
             onPress={handleExplore}
           >
-            <Text style={[styles.secondaryBtnText, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Select Role</Text>
-            <Text style={{ fontSize: 16, marginLeft: 6 }}>👥</Text>
+            <Text style={[styles.secondaryBtnText, { color: isDark ? '#FFFFFF' : '#0f172a', marginRight: 8 }]}>Select Role</Text>
+            <AppIcon name="users" size={16} color={isDark ? '#FFFFFF' : '#0f172a'} />
           </Pressable>
         </View>
 
@@ -106,7 +112,7 @@ export function LandingScreen({ navigation }: Props) {
             onPress={() => handleGoToLogin('student')}
           >
             <View style={[styles.roleCardIcon, { backgroundColor: isDark ? '#1e1b4b' : '#e0e7ff' }]}>
-              <Text style={{ fontSize: 26 }}>🎓</Text>
+              <AppIcon name="graduation" size={24} color="#6366f1" />
             </View>
             <View style={{ flex: 1, marginLeft: 14 }}>
               <Text style={[styles.roleCardTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Student Login</Text>
@@ -126,7 +132,7 @@ export function LandingScreen({ navigation }: Props) {
             onPress={() => handleGoToLogin('teacher')}
           >
             <View style={[styles.roleCardIcon, { backgroundColor: isDark ? '#3b0764' : '#f3e8ff' }]}>
-              <Text style={{ fontSize: 26 }}>👩‍🏫</Text>
+              <AppIcon name="users" size={24} color="#a855f7" />
             </View>
             <View style={{ flex: 1, marginLeft: 14 }}>
               <Text style={[styles.roleCardTitle, { color: isDark ? '#FFFFFF' : '#0f172a' }]}>Teacher Login</Text>
@@ -137,10 +143,11 @@ export function LandingScreen({ navigation }: Props) {
             <Text style={[styles.roleCardArrow, { color: '#a855f7' }]}>→</Text>
           </Pressable>
         </View>
+        </FadeInView>
 
         {/* Footer info */}
         <Text style={[styles.footerText, { color: isDark ? '#64748b' : '#94a3b8' }]}>
-          Protected by QuizMaster Security • Version 1.0
+          Protected by QuizMaster Security • V2.0.0.1
         </Text>
       </View>
     </ScrollView>

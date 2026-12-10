@@ -1,42 +1,79 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SubjectAnalytics } from '../../types/models';
+import { useAppTheme, radii, shadows } from '../../utils/theme';
 
 type Props = {
   data: SubjectAnalytics[];
+  title?: string;
+  subtitle?: string;
   isDark?: boolean;
 };
 
-export function SubjectBarChart({ data, isDark = false }: Props) {
+export function SubjectBarChart({
+  data,
+  title = 'Subject-wise Performance',
+  subtitle = 'Average score and attempt volume by subject',
+  isDark: isDarkProp,
+}: Props) {
+  const { colors, isDark: isDarkTheme } = useAppTheme();
+  const isDark = isDarkProp ?? isDarkTheme;
+
+  const cardBg = isDark ? 'rgba(15, 10, 44, 0.92)' : colors.card;
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.18)' : colors.border;
+
+  const getScoreColor = (pct: number) => {
+    if (pct >= 75) return colors.success;
+    if (pct >= 40) return colors.primary;
+    return colors.error;
+  };
+
   if (data.length === 0) {
     return (
-      <View style={[styles.emptyState, isDark && styles.emptyStateDark]}>
-        <Text style={[styles.emptyStateText, isDark && styles.textDark]}>No subject analytics available yet.</Text>
+      <View style={[styles.container, { backgroundColor: cardBg, borderColor }]}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
+        <Text style={[styles.emptyText, { color: colors.textMuted }]}>No subject analytics available for this filter.</Text>
       </View>
     );
   }
 
   return (
-    <View style={[styles.container, isDark && styles.containerDark]}>
-      <Text style={[styles.title, isDark && styles.titleDark]}>Subject-wise Performance</Text>
+    <View style={[styles.container, { backgroundColor: cardBg, borderColor }]}>
+      <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+      <Text style={[styles.subtitle, { color: colors.textSecondary, marginBottom: 14 }]}>{subtitle}</Text>
+
       <View style={styles.list}>
-        {data.map((item) => (
-          <View key={item.subject} style={styles.row}>
-            <Text style={[styles.subjectLabel, isDark && styles.textDark]}>{item.subject}</Text>
-            <View style={[styles.track, isDark && styles.trackDark]}>
-              <View
-                style={[
-                  styles.fill,
-                  isDark && styles.fillDark,
-                  {
-                    width: `${Math.min(Math.max(item.averagePercentage, 0), 100)}%`,
-                  },
-                ]}
-              />
+        {data.map((item) => {
+          const pct = Math.min(Math.max(Math.round(item.averagePercentage), 0), 100);
+          const barColor = getScoreColor(pct);
+          return (
+            <View key={item.subject} style={styles.rowWrap}>
+              <View style={styles.rowHeader}>
+                <Text style={[styles.subjectLabel, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {item.subject}
+                </Text>
+                <View style={styles.metaGroup}>
+                  <Text style={[styles.attemptsText, { color: colors.textMuted }]}>
+                    {item.attempts} {item.attempts === 1 ? 'attempt' : 'attempts'}
+                  </Text>
+                  <Text style={[styles.valueLabel, { color: barColor }]}>{item.averagePercentage}%</Text>
+                </View>
+              </View>
+              <View style={[styles.track, { backgroundColor: isDark ? 'rgba(148, 163, 184, 0.14)' : '#E2E8F0' }]}>
+                <View
+                  style={[
+                    styles.fill,
+                    {
+                      width: `${Math.max(pct, 3)}%`,
+                      backgroundColor: barColor,
+                    },
+                  ]}
+                />
+              </View>
             </View>
-            <Text style={[styles.valueLabel, isDark && styles.valueDark]}>{item.averagePercentage}%</Text>
-          </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );
@@ -44,80 +81,63 @@ export function SubjectBarChart({ data, isDark = false }: Props) {
 
 const styles = StyleSheet.create({
   container: {
-    borderRadius: 16,
-    padding: 16,
-    backgroundColor: '#ffffff',
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    padding: 18,
+    ...shadows.card,
   },
   title: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 14,
+  },
+  subtitle: {
+    fontSize: 12,
+    marginTop: 2,
   },
   list: {
-    gap: 10,
+    gap: 12,
   },
-  row: {
+  rowWrap: {
+    gap: 6,
+  },
+  rowHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  subjectLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    flex: 1,
+  },
+  metaGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  subjectLabel: {
-    width: 90,
+  attemptsText: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  valueLabel: {
     fontSize: 13,
-    color: '#334155',
-    fontWeight: '600',
+    fontWeight: '700',
+    minWidth: 44,
+    textAlign: 'right',
   },
   track: {
-    flex: 1,
-    height: 10,
+    height: 8,
     borderRadius: 999,
-    backgroundColor: '#dbeafe',
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
-    backgroundColor: '#0ea5e9',
+    borderRadius: 999,
   },
-  valueLabel: {
-    width: 50,
-    textAlign: 'right',
-    fontSize: 12,
-    color: '#0f172a',
-    fontWeight: '700',
-  },
-  emptyState: {
-    borderRadius: 16,
-    padding: 16,
-    backgroundColor: '#ffffff',
-  },
-  emptyStateText: {
-    color: '#475569',
-    fontSize: 14,
-  },
-  containerDark: {
-    backgroundColor: 'rgba(15, 10, 44, 0.88)',
-    borderColor: 'rgba(168, 85, 247, 0.35)',
-    borderWidth: 1,
-  },
-  titleDark: {
-    color: '#FFFFFF',
-  },
-  textDark: {
-    color: '#cbd5e1',
-  },
-  trackDark: {
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
-  },
-  fillDark: {
-    backgroundColor: '#38bdf8',
-  },
-  valueDark: {
-    color: '#f8fafc',
-  },
-  emptyStateDark: {
-    backgroundColor: 'rgba(15, 10, 44, 0.88)',
-    borderColor: 'rgba(168, 85, 247, 0.35)',
-    borderWidth: 1,
+  emptyText: {
+    fontSize: 13,
+    paddingVertical: 20,
+    textAlign: 'center',
   },
 });

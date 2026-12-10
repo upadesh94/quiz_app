@@ -2,33 +2,65 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PerformanceLineChart } from '../../components/charts/PerformanceLineChart';
 import { SubjectBarChart } from '../../components/charts/SubjectBarChart';
-import { CustomCard } from '../../components/common/CustomCard';
+import { CategoryBarChart } from '../../components/charts/CategoryBarChart';
+import { TeacherPieChart } from '../../components/charts/TeacherPieChart';
+import { AppIcon } from '../../components/common/AppIcon';
+import { CalendarDatePicker } from '../../components/common/CalendarDatePicker';
+import { CustomInput } from '../../components/common/CustomInput';
+import { FadeInView } from '../../components/common/Motion';
+import { RecentActivityList, StrengthsAndWeaknesses } from '../../components/student/DashboardComponents';
 import { useAppSelector } from '../../hooks/useAppSelector';
 import { PerformanceService } from '../../services/analytics/PerformanceService';
-import { StudentPerformanceAnalytics } from '../../types/models';
 import { getSubjectsForClass } from '../../services/utils/Constants';
+import { StudentPerformanceAnalytics } from '../../types/models';
 import { useResponsive } from '../../utils/responsive';
-import { useAppTheme, radii } from '../../utils/theme';
-import { DateTimePickerWrapper } from '../../components/common/DateTimePickerWrapper';
+import { useAppTheme, radii, shadows } from '../../utils/theme';
+
+type DatePreset = 'all' | '7d' | '30d' | 'custom';
+
+function toIsoDateOnly(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 export function PerformanceAnalyticsScreen() {
-  const { fontSize, spacing } = useResponsive();
+  const { fontSize, spacing, containerPadding, isTablet, isDesktop } = useResponsive();
   const { colors, isDark } = useAppTheme();
   const user = useAppSelector((state) => state.auth.user);
+
   const [analytics, setAnalytics] = useState<StudentPerformanceAnalytics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedSubject, setSelectedSubject] = useState('all');
   const [selectedQuizId, setSelectedQuizId] = useState('all');
-  const [startDate, setStartDate] = useState<Date | undefined>(undefined);
-  const [endDate, setEndDate] = useState<Date | undefined>(undefined);
+  const [resultFilter, setResultFilter] = useState<'all' | 'passed' | 'failed'>('all');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   const studentClassLevel = user?.classLevel ?? 8;
   const subjectOptions = useMemo(() => getSubjectsForClass(studentClassLevel), [studentClassLevel]);
 
+  const applyDatePreset = (preset: DatePreset) => {
+    setDatePreset(preset);
+    if (preset === 'all') {
+      setStartDate('');
+      setEndDate('');
+      return;
+    }
+    if (preset === 'custom') return;
+
+    const now = new Date();
+    const start = new Date();
+    start.setDate(now.getDate() - (preset === '7d' ? 7 : 30));
+    setStartDate(toIsoDateOnly(start));
+    setEndDate(toIsoDateOnly(now));
+  };
+
   useEffect(() => {
     const loadAnalytics = async () => {
       setIsLoading(true);
-
       if (!user?.id) {
         setAnalytics(null);
         setIsLoading(false);
@@ -40,8 +72,9 @@ export function PerformanceAnalyticsScreen() {
           classLevel: studentClassLevel,
           subject: selectedSubject === 'all' ? undefined : selectedSubject,
           quizId: selectedQuizId === 'all' ? undefined : selectedQuizId,
-          startDate: startDate ? startDate.toISOString().split('T')[0] : undefined,
-          endDate: endDate ? endDate.toISOString().split('T')[0] : undefined,
+          resultType: resultFilter,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
         });
         setAnalytics(response);
       } finally {
@@ -50,257 +83,387 @@ export function PerformanceAnalyticsScreen() {
     };
 
     loadAnalytics();
-  }, [user?.id, studentClassLevel, selectedSubject, selectedQuizId, startDate, endDate]);
+  }, [user?.id, studentClassLevel, selectedSubject, selectedQuizId, resultFilter, startDate, endDate]);
 
   useEffect(() => {
     const isValidSubject = selectedSubject === 'all' || subjectOptions.some((subject) => subject === selectedSubject);
-    if (!isValidSubject) {
-      setSelectedSubject('all');
-    }
+    if (!isValidSubject) setSelectedSubject('all');
   }, [selectedSubject, subjectOptions]);
 
+  const hasActiveFilters =
+    selectedSubject !== 'all' ||
+    selectedQuizId !== 'all' ||
+    resultFilter !== 'all' ||
+    startDate !== '' ||
+    endDate !== '';
+
+  const resetFilters = () => {
+    setSelectedSubject('all');
+    setSelectedQuizId('all');
+    setResultFilter('all');
+    setDatePreset('all');
+    setStartDate('');
+    setEndDate('');
+  };
+
+  const cardBg = isDark ? 'rgba(15, 10, 44, 0.92)' : colors.card;
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.18)' : colors.border;
+  const maxContainerWidth = isDesktop ? 1140 : isTablet ? 860 : '100%';
+
+  const answerPieData = useMemo(() => {
+    if (!analytics) return [];
+    return [
+      { label: 'Correct', value: analytics.answerDistribution.correct, color: colors.success },
+      { label: 'Incorrect', value: analytics.answerDistribution.incorrect, color: colors.error },
+      { label: 'Skipped', value: analytics.answerDistribution.skipped, color: colors.warning },
+    ].filter((d) => d.value > 0);
+  }, [analytics, colors]);
+
+  const quizBreakdownBars = useMemo(() => {
+    if (!analytics?.recentActivity) return [];
+    return analytics.recentActivity.slice(0, 6).map((item) => ({
+      label: item.quizTitle.length > 14 ? `${item.quizTitle.slice(0, 12)}..` : item.quizTitle,
+      value: Math.round(item.percentage),
+    }));
+  }, [analytics]);
+
+  const quizSelectOptions = useMemo(
+    () => [
+      { label: 'All Quizzes', value: 'all' },
+      ...(analytics?.quizOptions ?? []).map((q) => ({ label: q.title, value: q.id })),
+    ],
+    [analytics?.quizOptions]
+  );
+
   return (
-    <ScrollView style={[styles.container, { backgroundColor: isDark ? '#160629' : colors.background }]} contentContainerStyle={styles.contentContainer}>
-      <View style={styles.background}>
-        {isDark && <View style={styles.topGlow} />}
-        {isDark && <View style={styles.bottomGlow} />}
-
-        <View style={[styles.heroCard, !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
-          <Text style={[styles.title, !isDark && { color: colors.textPrimary }]}>Performance Analytics</Text>
-          <Text style={[styles.heroText, !isDark && { color: colors.textSecondary }]}>
-            Review your own progress for your class. Use the subject filter to focus on the areas you want to improve.
-          </Text>
-        </View>
-
-        <CustomCard variant={isDark ? 'glass' : 'default'}>
-          <Text style={[styles.filterTitle, { fontSize: fontSize.base }, !isDark && { color: colors.textPrimary }]}>Filters</Text>
-          <Text style={[styles.filterLabel, { marginTop: spacing.xs }, !isDark && { color: colors.textSecondary }]}>Subject</Text>
-          <View style={styles.chipRow}>
-            <Pressable
-              onPress={() => setSelectedSubject('all')}
-              style={[
-                styles.chip,
-                selectedSubject === 'all'
-                  ? (isDark ? styles.chipActiveDark : styles.chipActiveLight)
-                  : (isDark ? styles.chipInactiveDark : styles.chipInactiveLight)
-              ]}
-            >
-              <Text style={[
-                selectedSubject === 'all'
-                  ? (isDark ? styles.chipTextActiveDark : styles.chipTextActiveLight)
-                  : (isDark ? styles.chipTextInactiveDark : styles.chipTextInactiveLight)
-              ]}>All Subjects</Text>
-            </Pressable>
-            {subjectOptions.map((subject) => (
-              <Pressable
-                key={subject}
-                onPress={() => setSelectedSubject(subject)}
-                style={[
-                  styles.chip,
-                  selectedSubject === subject
-                    ? (isDark ? styles.chipActiveDark : styles.chipActiveLight)
-                    : (isDark ? styles.chipInactiveDark : styles.chipInactiveLight)
-                ]}
-              >
-                <Text style={[
-                  selectedSubject === subject
-                    ? (isDark ? styles.chipTextActiveDark : styles.chipTextActiveLight)
-                    : (isDark ? styles.chipTextInactiveDark : styles.chipTextInactiveLight)
-                ]}>{subject}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          {analytics?.quizOptions && analytics.quizOptions.length > 0 && (
-            <>
-              <Text style={[styles.filterLabel, { marginTop: spacing.md }, !isDark && { color: colors.textSecondary }]}>Quiz</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.chipRow}>
-                <Pressable
-                  onPress={() => setSelectedQuizId('all')}
-                  style={[
-                    styles.chip,
-                    selectedQuizId === 'all'
-                      ? (isDark ? styles.chipActiveDark : styles.chipActiveLight)
-                      : (isDark ? styles.chipInactiveDark : styles.chipInactiveLight)
-                  ]}
-                >
-                  <Text style={[
-                    selectedQuizId === 'all'
-                      ? (isDark ? styles.chipTextActiveDark : styles.chipTextActiveLight)
-                      : (isDark ? styles.chipTextInactiveDark : styles.chipTextInactiveLight)
-                  ]}>All Quizzes</Text>
-                </Pressable>
-                {analytics.quizOptions.map((q) => (
-                  <Pressable
-                    key={q.id}
-                    onPress={() => setSelectedQuizId(q.id)}
-                    style={[
-                      styles.chip,
-                      selectedQuizId === q.id
-                        ? (isDark ? styles.chipActiveDark : styles.chipActiveLight)
-                        : (isDark ? styles.chipInactiveDark : styles.chipInactiveLight)
-                    ]}
-                  >
-                    <Text style={[
-                      selectedQuizId === q.id
-                        ? (isDark ? styles.chipTextActiveDark : styles.chipTextActiveLight)
-                        : (isDark ? styles.chipTextInactiveDark : styles.chipTextInactiveLight)
-                    ]}>{q.title}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </>
-          )}
-
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: spacing.md }}>
-            <View style={{ flex: 1 }}>
-              <DateTimePickerWrapper
-                label="Start Date"
-                value={startDate}
-                onChange={setStartDate}
-                isDark={isDark}
-                colors={colors}
-              />
+    <ScrollView
+      style={[styles.container, { backgroundColor: isDark ? '#160629' : colors.background }]}
+      contentContainerStyle={styles.contentContainer}
+      showsVerticalScrollIndicator={false}
+    >
+      <View
+        style={{
+          paddingHorizontal: containerPadding,
+          paddingVertical: 18,
+          maxWidth: maxContainerWidth,
+          alignSelf: 'center',
+          width: '100%',
+          gap: 16,
+        }}
+      >
+        {/* Modern Header Banner */}
+        <View style={[styles.headerCard, { backgroundColor: cardBg, borderColor }]}>
+          <View style={styles.headerRow}>
+            <View style={[styles.headerIconBox, { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : colors.primaryLight }]}>
+              <AppIcon name="chart" size={22} color={colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
-              <DateTimePickerWrapper
-                label="End Date"
-                value={endDate}
-                onChange={setEndDate}
-                isDark={isDark}
-                colors={colors}
-              />
-            </View>
-          </View>
-        </CustomCard>
-
-      {isLoading ? (
-        <View style={styles.loaderBox}>
-          <ActivityIndicator size="small" color={isDark ? '#a855f7' : colors.primary} />
-          <Text style={[styles.loaderText, !isDark && { color: colors.textSecondary }]}>Loading analytics...</Text>
-        </View>
-      ) : (
-        <>
-          <View style={styles.summaryRow}>
-            <View style={[styles.summaryCard, !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
-              <Text style={[styles.summaryTitle, !isDark && { color: colors.textSecondary }]}>Average</Text>
-              <Text style={[styles.summaryValue, !isDark && { color: colors.textPrimary }]}>{analytics?.averageScore ?? 0}%</Text>
-            </View>
-            <View style={[styles.summaryCard, !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
-              <Text style={[styles.summaryTitle, !isDark && { color: colors.textSecondary }]}>Attempts</Text>
-              <Text style={[styles.summaryValue, !isDark && { color: colors.textPrimary }]}>{analytics?.attemptsCount ?? 0}</Text>
-            </View>
-            <View style={[styles.summaryCard, !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
-              <Text style={[styles.summaryTitle, !isDark && { color: colors.textSecondary }]}>Pass Rate</Text>
-              <Text style={[styles.summaryValue, !isDark && { color: colors.textPrimary }]}>{analytics?.passRate ?? 0}%</Text>
-            </View>
-          </View>
-
-          <View style={styles.summaryRow}>
-            <View style={[styles.summaryCard, !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
-              <Text style={[styles.summaryTitle, !isDark && { color: colors.textSecondary }]}>Best Subject</Text>
-              <Text style={[styles.summaryValueSmall, !isDark && { color: colors.textPrimary }]}>{analytics?.strongestSubject ?? '-'}</Text>
-            </View>
-            <View style={[styles.summaryCard, !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
-              <Text style={[styles.summaryTitle, !isDark && { color: colors.textSecondary }]}>Weak Subject</Text>
-              <Text style={[styles.summaryValueSmall, !isDark && { color: colors.textPrimary }]}>{analytics?.weakestSubject ?? '-'}</Text>
-            </View>
-            <View style={[styles.summaryCard, !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
-              <Text style={[styles.summaryTitle, !isDark && { color: colors.textSecondary }]}>Improvement</Text>
-              <Text
-                style={[
-                  styles.summaryValueSmall,
-                  { color: (analytics?.improvementDelta ?? 0) >= 0 ? colors.success : colors.error },
-                ]}
-              >
-                {(analytics?.improvementDelta ?? 0) >= 0 ? '+' : ''}
-                {analytics?.improvementDelta ?? 0}%
+              <Text style={[styles.title, { color: colors.textPrimary, fontSize: fontSize['2xl'] }]}>
+                Performance Analytics
+              </Text>
+              <Text style={{ color: colors.textSecondary, fontSize: fontSize.sm, marginTop: 2 }}>
+                Class {studentClassLevel} • Filter by subject, quiz, outcome, or date range
               </Text>
             </View>
           </View>
+        </View>
 
-          <PerformanceLineChart data={analytics?.trend ?? []} isDark={isDark} />
-          <SubjectBarChart data={analytics?.subjectAnalytics ?? []} isDark={isDark} />
-
-          <View style={styles.subjectSummaryGrid}>
-            {(analytics?.subjectAnalytics ?? []).map((item) => (
-              <View key={item.subject} style={[styles.subjectSummaryCard, !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }]}>
-                <Text style={[styles.subjectSummaryTitle, !isDark && { color: colors.textSecondary }]}>{item.subject}</Text>
-                <Text style={[styles.subjectSummaryValue, !isDark && { color: colors.textPrimary }]}>{item.averagePercentage}%</Text>
-                <Text style={[styles.subjectSummaryMeta, !isDark && { color: colors.textSecondary }]}>Attempts: {item.attempts}</Text>
-              </View>
-            ))}
+        {/* Responsive Filter Panel */}
+        <View style={[styles.filterCard, { backgroundColor: cardBg, borderColor }]}>
+          <View style={styles.filterHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <AppIcon name="filter" size={16} color={colors.primary} />
+              <Text style={{ color: colors.textPrimary, fontSize: fontSize.base, fontWeight: '700' }}>
+                Analytics Filters
+              </Text>
+            </View>
+            {hasActiveFilters ? (
+              <Pressable
+                onPress={resetFilters}
+                style={[styles.clearBtn, { backgroundColor: colors.errorBg, borderColor: colors.error }]}
+              >
+                <AppIcon name="x" size={12} color={colors.errorText} />
+                <Text style={{ color: colors.errorText, fontSize: 12, fontWeight: '700' }}>Reset</Text>
+              </Pressable>
+            ) : null}
           </View>
-        </>
-      )}
+
+          {/* Subject Pills */}
+          <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>Subject</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {['all', ...subjectOptions].map((subject) => {
+              const active = selectedSubject === subject;
+              return (
+                <Pressable
+                  key={subject}
+                  onPress={() => setSelectedSubject(subject)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: active ? colors.primary : isDark ? '#0f172a' : '#F8FAFC',
+                      borderColor: active ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: active ? '#FFFFFF' : colors.textPrimary, fontSize: 12, fontWeight: active ? '700' : '600' }}>
+                    {subject === 'all' ? 'All Subjects' : subject}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* Outcome + Date Presets Row */}
+          <View style={{ flexDirection: isTablet || isDesktop ? 'row' : 'column', gap: 14, marginTop: 14 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>Result Outcome</Text>
+              <View style={styles.chipRow}>
+                {(
+                  [
+                    { key: 'all', label: 'All' },
+                    { key: 'passed', label: 'Passed' },
+                    { key: 'failed', label: 'Needs Review' },
+                  ] as const
+                ).map((opt) => {
+                  const active = resultFilter === opt.key;
+                  return (
+                    <Pressable
+                      key={opt.key}
+                      onPress={() => setResultFilter(opt.key)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: active ? colors.secondary : isDark ? '#0f172a' : '#F8FAFC',
+                          borderColor: active ? colors.secondary : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: active ? '#FFFFFF' : colors.textPrimary, fontSize: 12, fontWeight: active ? '700' : '600' }}>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>Time Period</Text>
+              <View style={styles.chipRow}>
+                {(
+                  [
+                    { key: 'all', label: 'All Time' },
+                    { key: '7d', label: '7 Days' },
+                    { key: '30d', label: '30 Days' },
+                    { key: 'custom', label: 'Custom' },
+                  ] as const
+                ).map((opt) => {
+                  const active = datePreset === opt.key;
+                  return (
+                    <Pressable
+                      key={opt.key}
+                      onPress={() => applyDatePreset(opt.key)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: active ? colors.primary : isDark ? '#0f172a' : '#F8FAFC',
+                          borderColor: active ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: active ? '#FFFFFF' : colors.textPrimary, fontSize: 12, fontWeight: active ? '700' : '600' }}>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+
+          {/* Quiz Select + Calendar Date Pickers */}
+          <View style={{ flexDirection: isTablet || isDesktop ? 'row' : 'column', gap: 12, marginTop: 14 }}>
+            <View style={{ flex: 1 }}>
+              <CustomInput
+                label="Filter by Quiz"
+                type="select"
+                value={selectedQuizId}
+                onChangeText={setSelectedQuizId}
+                placeholder="All Quizzes"
+                options={quizSelectOptions}
+                style={{ marginBottom: 0 }}
+              />
+            </View>
+
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>Start Date</Text>
+              <CalendarDatePicker
+                value={startDate}
+                onChange={(d) => {
+                  setDatePreset('custom');
+                  setStartDate(d);
+                }}
+                placeholder="From date"
+                maxDate={new Date()}
+              />
+            </View>
+
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.filterLabel, { color: colors.textSecondary }]}>End Date</Text>
+              <CalendarDatePicker
+                value={endDate}
+                onChange={(d) => {
+                  setDatePreset('custom');
+                  setEndDate(d);
+                }}
+                placeholder="To date"
+                maxDate={new Date()}
+              />
+            </View>
+          </View>
+        </View>
+
+        {isLoading ? (
+          <View style={styles.loaderBox}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={{ color: colors.textSecondary, marginTop: 10, fontSize: fontSize.sm }}>
+              Calculating performance metrics...
+            </Text>
+          </View>
+        ) : analytics ? (
+          <FadeInView duration={220} slideY={8} style={{ gap: 16 }}>
+            {/* Responsive KPI Summary Cards */}
+            <View style={styles.kpiGrid}>
+              {[
+                { label: 'Average Score', value: `${analytics.averageScore}%`, accent: colors.primary },
+                { label: 'Attempts', value: `${analytics.attemptsCount}`, accent: colors.secondary },
+                { label: 'Pass Rate', value: `${analytics.passRate}%`, accent: colors.success },
+                {
+                  label: 'Trend Delta',
+                  value: `${analytics.improvementDelta >= 0 ? '+' : ''}${analytics.improvementDelta}%`,
+                  accent: analytics.improvementDelta >= 0 ? colors.success : colors.error,
+                },
+                { label: 'Best Subject', value: analytics.strongestSubject || '-', accent: colors.primary },
+                { label: 'Avg Time', value: `${analytics.averageTimeSeconds}s`, accent: colors.warning },
+              ].map((kpi) => (
+                <View
+                  key={kpi.label}
+                  style={[
+                    styles.kpiCard,
+                    {
+                      backgroundColor: cardBg,
+                      borderColor,
+                      minWidth: isDesktop ? '15%' : isTablet ? '30%' : '46%',
+                    },
+                  ]}
+                >
+                  <Text style={{ color: colors.textSecondary, fontSize: 12, fontWeight: '600' }}>{kpi.label}</Text>
+                  <Text style={{ color: kpi.accent, fontSize: 20, fontWeight: '800', marginTop: 6 }} numberOfLines={1}>
+                    {kpi.value}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Charts Row 1: Trend + Answer Donut */}
+            <View style={{ flexDirection: isTablet || isDesktop ? 'row' : 'column', gap: 16 }}>
+              <View style={{ flex: isTablet || isDesktop ? 1.7 : undefined }}>
+                <PerformanceLineChart data={analytics.trend} isDark={isDark} />
+              </View>
+              <View style={{ flex: isTablet || isDesktop ? 1 : undefined }}>
+                <TeacherPieChart
+                  title="Answer Distribution"
+                  subtitle="Overall response accuracy"
+                  data={answerPieData}
+                  centerLabel="Marks"
+                  isDark={isDark}
+                />
+              </View>
+            </View>
+
+            {/* Charts Row 2: Subject Mastery + Quiz Scores Comparison */}
+            <View style={{ flexDirection: isTablet || isDesktop ? 'row' : 'column', gap: 16 }}>
+              <View style={{ flex: 1 }}>
+                <SubjectBarChart data={analytics.subjectAnalytics} isDark={isDark} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <CategoryBarChart
+                  title="Recent Quiz Scores"
+                  subtitle="Latest attempt scores side-by-side"
+                  data={quizBreakdownBars}
+                  isDark={isDark}
+                />
+              </View>
+            </View>
+
+            {/* Strengths & Recent Activity */}
+            <View style={{ flexDirection: isTablet || isDesktop ? 'row' : 'column', gap: 16 }}>
+              <View style={{ flex: 1 }}>
+                <StrengthsAndWeaknesses
+                  strength={analytics.strongestSubject}
+                  strScore={analytics.subjectAnalytics.find((s) => s.subject === analytics.strongestSubject)?.averagePercentage}
+                  weakness={analytics.weakestSubject}
+                  weakScore={analytics.subjectAnalytics.find((s) => s.subject === analytics.weakestSubject)?.averagePercentage}
+                />
+              </View>
+              <View style={{ flex: 1.5 }}>
+                <RecentActivityList activity={analytics.recentActivity} />
+              </View>
+            </View>
+          </FadeInView>
+        ) : null}
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  contentContainer: {
-    flexGrow: 1,
-  },
-  background: {
-    flex: 1,
-    padding: 16,
-    gap: 14,
-    minHeight: '100%',
-  },
-  topGlow: {
-    position: 'absolute',
-    top: -120,
-    left: -110,
-    width: 320,
-    height: 320,
-    borderRadius: 320,
-    backgroundColor: 'rgba(113, 50, 255, 0.16)',
-  },
-  bottomGlow: {
-    position: 'absolute',
-    right: -120,
-    bottom: -100,
-    width: 300,
-    height: 300,
-    borderRadius: 300,
-    backgroundColor: 'rgba(78, 37, 181, 0.18)',
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  heroCard: {
-    backgroundColor: 'rgba(15, 10, 44, 0.88)',
+  container: { flex: 1 },
+  contentContainer: { flexGrow: 1, paddingBottom: 32 },
+  headerCard: {
     borderRadius: radii.lg,
-    padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(168, 85, 247, 0.5)',
-    shadowColor: '#a855f7',
-    shadowOpacity: 0.2,
-    shadowRadius: 15,
-    elevation: 8,
+    padding: 18,
+    ...shadows.card,
   },
-  heroText: {
-    marginTop: 8,
-    color: '#cbd5e1',
-    fontSize: 14,
-    lineHeight: 20,
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  filterTitle: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    marginBottom: 8,
+  headerIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { fontWeight: '800' },
+  filterCard: {
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    padding: 18,
+    ...shadows.card,
+  },
+  filterHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
   filterLabel: {
-    color: '#a78bfa',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
-    marginBottom: 8,
+    marginBottom: 6,
+  },
+  clearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    borderWidth: 1,
   },
   chipRow: {
     flexDirection: 'row',
@@ -308,120 +471,26 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    borderRadius: 999,
+    borderRadius: radii.pill,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 7,
     borderWidth: 1,
-  },
-  chipActiveDark: {
-    backgroundColor: 'rgba(168, 85, 247, 0.25)',
-    borderColor: '#a855f7',
-  },
-  chipInactiveDark: {
-    backgroundColor: 'rgba(15, 10, 44, 0.5)',
-    borderColor: 'rgba(168, 85, 247, 0.3)',
-  },
-  chipTextActiveDark: {
-    color: '#f3e8ff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  chipTextInactiveDark: {
-    color: '#c4b5fd',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  chipActiveLight: {
-    backgroundColor: '#1d4ed8',
-    borderColor: '#1d4ed8',
-  },
-  chipInactiveLight: {
-    backgroundColor: '#ffffff',
-    borderColor: '#bfdbfe',
-  },
-  chipTextActiveLight: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  chipTextInactiveLight: {
-    color: '#1d4ed8',
-    fontSize: 12,
-    fontWeight: '600',
   },
   loaderBox: {
-    marginTop: 12,
-    flexDirection: 'row',
-    gap: 8,
+    paddingVertical: 48,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  loaderText: {
-    color: '#d8b4fe',
-    fontSize: 14,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  summaryCard: {
-    flex: 1,
-    borderRadius: radii.md,
-    backgroundColor: 'rgba(15, 10, 44, 0.88)',
-    padding: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(168, 85, 247, 0.35)',
-    shadowColor: '#a855f7',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  summaryTitle: {
-    fontSize: 13,
-    color: '#a78bfa',
-    marginBottom: 6,
-  },
-  summaryValue: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  summaryValueSmall: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  subjectSummaryGrid: {
+  kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
-    marginTop: 4,
+    gap: 12,
   },
-  subjectSummaryCard: {
-    width: '48%',
-    backgroundColor: 'rgba(15, 10, 44, 0.88)',
-    borderRadius: radii.md,
+  kpiCard: {
+    flex: 1,
+    borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: 'rgba(168, 85, 247, 0.35)',
-    padding: 12,
-    shadowColor: '#a855f7',
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 4,
-  },
-  subjectSummaryTitle: {
-    color: '#c4b5fd',
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  subjectSummaryValue: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  subjectSummaryMeta: {
-    color: '#a78bfa',
-    fontSize: 12,
-    marginTop: 4,
+    padding: 14,
+    ...shadows.card,
   },
 });

@@ -28,8 +28,18 @@ service cloud.firestore {
       // SuperAdmins have full access to all users
       allow read, write: if isSuperAdmin();
       
-      // Teachers can read student profiles
-      allow read: if isTeacher();
+      // Teachers can read and update student profiles
+      allow read, update: if isTeacher();
+    }
+
+    // STUDENT REGISTRATION & PROFILE UPDATE REQUESTS
+    match /studentRegistrationRequests/{requestId} {
+      allow create: if true;
+      allow read, update: if isTeacher() || isSuperAdmin();
+    }
+
+    match /studentProfileUpdateRequests/{requestId} {
+      allow create, read, update: if isStudent() || isTeacher() || isSuperAdmin();
     }
 
     // QUIZZES COLLECTION

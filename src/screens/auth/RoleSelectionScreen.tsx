@@ -2,6 +2,8 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BrandLogo } from '../../components/common/BrandLogo';
+import { FadeInView } from '../../components/common/Motion';
+import { AppIcon } from '../../components/common/AppIcon';
 import { RootStackParamList } from '../../navigation/types';
 import { useResponsive } from '../../utils/responsive';
 import { useAppTheme } from '../../utils/theme';
@@ -23,67 +25,75 @@ export function RoleSelectionScreen({ navigation }: Props) {
 
         <View style={[styles.container, { paddingHorizontal: containerPadding }]}> 
           <View style={{ maxWidth: isTablet ? 520 : '100%', alignSelf: 'center', width: '100%' }}>
-            <View style={styles.logoSection}>
-              <BrandLogo size={isTablet ? 190 : 160} />
-            </View>
+            <FadeInView duration={240} slideY={10}>
+              <View style={styles.logoSection}>
+                <BrandLogo size={isTablet ? 190 : 160} />
+              </View>
 
-            <View style={[
-              styles.heroCard,
-              !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }
-            ]}>
-              <Text style={[styles.heroTitle, { fontSize: fontSize['3xl'] }, !isDark && { color: colors.textPrimary }]}>QuizMaster</Text>
-              <Text style={[styles.heroSubtitle, { fontSize: fontSize.xl }, !isDark && { color: colors.primary }]}>Learn faster. Quiz smarter.</Text>
-              <Text style={[styles.heroText, { fontSize: fontSize.base }, !isDark && { color: colors.textSecondary }]}>Pick your role to continue into a focused quiz experience built for students and teachers.</Text>
+              <View style={[
+                styles.heroCard,
+                !isDark && { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.primary }
+              ]}>
+                <Text style={[styles.heroTitle, { fontSize: fontSize['3xl'] }, !isDark && { color: colors.textPrimary }]}>QuizMaster</Text>
+                <Text style={[styles.heroSubtitle, { fontSize: fontSize.xl }, !isDark && { color: colors.primary }]}>Learn faster. Quiz smarter.</Text>
+                <Text style={[styles.heroText, { fontSize: fontSize.base }, !isDark && { color: colors.textSecondary }]}>Pick your role to continue into a focused quiz experience built for students and teachers.</Text>
 
-              <View style={styles.pillRow}>
-                <View style={styles.pill}>
-                  <Text style={styles.pillText}>Fast quizzes</Text>
-                </View>
-                <View style={styles.pill}>
-                  <Text style={styles.pillText}>Live progress</Text>
-                </View>
-                <View style={styles.pill}>
-                  <Text style={styles.pillText}>Teacher tools</Text>
+                <View style={styles.pillRow}>
+                  <View style={styles.pill}>
+                    <Text style={styles.pillText}>Fast quizzes</Text>
+                  </View>
+                  <View style={styles.pill}>
+                    <Text style={styles.pillText}>Live progress</Text>
+                  </View>
+                  <View style={styles.pill}>
+                    <Text style={styles.pillText}>Teacher tools</Text>
+                  </View>
                 </View>
               </View>
-            </View>
+            </FadeInView>
 
-            <Text style={[styles.welcomeTitle, { fontSize: fontSize['2xl'] }, !isDark && { color: colors.textPrimary }]}>Welcome!</Text>
-            <Text style={[styles.welcomeText, { fontSize: fontSize.base }, !isDark && { color: colors.textSecondary }]}>Choose how you want to continue</Text>
+            <FadeInView delay={90} duration={240} slideY={10}>
+              <Text style={[styles.welcomeTitle, { fontSize: fontSize['2xl'] }, !isDark && { color: colors.textPrimary }]}>Welcome!</Text>
+              <Text style={[styles.welcomeText, { fontSize: fontSize.base }, !isDark && { color: colors.textSecondary }]}>Choose how you want to continue</Text>
 
-            <View style={styles.roleStack}>
-              <Pressable
-                onPress={() => navigation.navigate('Login', { role: 'student' })}
-                style={({ pressed }) => [
-                  styles.roleButton,
-                  !isDark && { backgroundColor: colors.card, borderColor: colors.border },
-                  pressed ? styles.roleButtonPressed : null
-                ]}
-              >
-                <Text style={styles.roleEmoji}>🎓</Text>
-                <View style={styles.roleContent}>
-                  <Text style={[styles.roleTitle, !isDark && { color: colors.textPrimary }]}>Student</Text>
-                  <Text style={[styles.roleDesc, !isDark && { color: colors.textSecondary }]}>Take quizzes and view your results</Text>
-                </View>
-                <Text style={styles.roleArrow}>→</Text>
-              </Pressable>
+              <View style={styles.roleStack}>
+                <Pressable
+                  onPress={() => navigation.navigate('Login', { role: 'student' })}
+                  style={({ pressed }) => [
+                    styles.roleButton,
+                    !isDark && { backgroundColor: colors.card, borderColor: colors.border },
+                    pressed ? styles.roleButtonPressed : null
+                  ]}
+                >
+                  <View style={{ marginRight: 14, width: 44, height: 44, borderRadius: 12, backgroundColor: isDark ? 'rgba(99, 102, 241, 0.18)' : colors.primaryLight, alignItems: 'center', justifyContent: 'center' }}>
+                    <AppIcon name="graduation" size={22} color={colors.primary} />
+                  </View>
+                  <View style={styles.roleContent}>
+                    <Text style={[styles.roleTitle, !isDark && { color: colors.textPrimary }]}>Student</Text>
+                    <Text style={[styles.roleDesc, !isDark && { color: colors.textSecondary }]}>Take quizzes and view your results</Text>
+                  </View>
+                  <Text style={styles.roleArrow}>→</Text>
+                </Pressable>
 
-              <Pressable
-                onPress={() => navigation.navigate('Login', { role: 'teacher' })}
-                style={({ pressed }) => [
-                  styles.roleButton,
-                  !isDark && { backgroundColor: colors.card, borderColor: colors.border },
-                  pressed ? styles.roleButtonPressed : null
-                ]}
-              >
-                <Text style={styles.roleEmoji}>👩‍🏫</Text>
-                <View style={styles.roleContent}>
-                  <Text style={[styles.roleTitle, !isDark && { color: colors.textPrimary }]}>Teacher</Text>
-                  <Text style={[styles.roleDesc, !isDark && { color: colors.textSecondary }]}>Create quizzes and track class performance</Text>
-                </View>
-                <Text style={styles.roleArrow}>→</Text>
-              </Pressable>
-            </View>
+                <Pressable
+                  onPress={() => navigation.navigate('Login', { role: 'teacher' })}
+                  style={({ pressed }) => [
+                    styles.roleButton,
+                    !isDark && { backgroundColor: colors.card, borderColor: colors.border },
+                    pressed ? styles.roleButtonPressed : null
+                  ]}
+                >
+                  <View style={{ marginRight: 14, width: 44, height: 44, borderRadius: 12, backgroundColor: isDark ? 'rgba(168, 85, 247, 0.18)' : colors.secondaryLight, alignItems: 'center', justifyContent: 'center' }}>
+                    <AppIcon name="users" size={22} color={colors.secondary} />
+                  </View>
+                  <View style={styles.roleContent}>
+                    <Text style={[styles.roleTitle, !isDark && { color: colors.textPrimary }]}>Teacher</Text>
+                    <Text style={[styles.roleDesc, !isDark && { color: colors.textSecondary }]}>Create quizzes and track class performance</Text>
+                  </View>
+                  <Text style={styles.roleArrow}>→</Text>
+                </Pressable>
+              </View>
+            </FadeInView>
           </View>
         </View>
       </View>

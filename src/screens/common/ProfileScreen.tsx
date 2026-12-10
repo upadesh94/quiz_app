@@ -4,6 +4,10 @@ import { signOut } from 'firebase/auth';
 import { StyleSheet, Text, View, ScrollView } from 'react-native';
 import { CustomInput } from '../../components/common/CustomInput';
 import { CustomButton } from '../../components/common/CustomButton';
+import { FadeInView } from '../../components/common/Motion';
+import { Toast } from '../../components/common/Toast';
+import { AppIcon } from '../../components/common/AppIcon';
+import { ValidationUtils } from '../../services/utils/ValidationUtils';
 import { useAppDispatch } from '../../hooks/useAppDispatch';
 import { useAppSelector } from '../../hooks/useAppSelector';
 import { firebaseAuth } from '../../firebase/config';
@@ -13,9 +17,9 @@ import { StudentService } from '../../services/teacher/StudentService';
 import { PerformanceService } from '../../services/analytics/PerformanceService';
 import { clearAuth } from '../../store/slices/authSlice';
 import { ThemeToggle } from '../../components/common/ThemeToggle';
-import { StudentPerformanceAnalytics } from '../../types/models';
+import { StudentPerformanceAnalytics, StudentProfileUpdateRequest } from '../../types/models';
 import { useResponsive } from '../../utils/responsive';
-import { useAppTheme } from '../../utils/theme';
+import { useAppTheme, radii, shadows } from '../../utils/theme';
 
 export function ProfileScreen() {
   const dispatch = useAppDispatch();
@@ -31,7 +35,10 @@ export function ProfileScreen() {
   const [email, setEmail] = useState(user?.email ?? '');
   const [address, setAddress] = useState(user?.address ?? '');
   const [analytics, setAnalytics] = useState<StudentPerformanceAnalytics | null>(null);
+  const [pendingRequest, setPendingRequest] = useState<StudentProfileUpdateRequest | null>(null);
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -40,9 +47,10 @@ export function ProfileScreen() {
       }
 
       if (user.role === 'student') {
-        const [studentProfile, studentAnalytics] = await Promise.all([
+        const [studentProfile, studentAnalytics, pendingProfileReq] = await Promise.all([
           StudentService.getStudentByUsername(user.username),
           PerformanceService.getStudentPerformance(user.id),
+          StudentService.getStudentPendingProfileRequest(user.username),
         ]);
 
         if (studentProfile) {
@@ -55,6 +63,7 @@ export function ProfileScreen() {
           setAddress(studentProfile.address ?? '');
         }
 
+        setPendingRequest(pendingProfileReq);
         setAnalytics(studentAnalytics);
         return;
       }
@@ -67,31 +76,63 @@ export function ProfileScreen() {
     };
 
     loadProfile();
-  }, [user?.fullName, user?.id, user?.username]);
+  }, [user?.fullName, user?.id, user?.role, user?.username]);
 
   const onSave = async () => {
     if (!user?.id || !user?.username) {
       return;
     }
 
-    if (user.role === 'student') {
-      await StudentService.updateStudentSelfProfile(user.username, {
-        fullName,
-        mobileNumber,
-        parentName,
-        parentMobileNumber,
-        email,
-        address,
-      });
-      setMessage('Your profile has been updated successfully.');
+    setError('');
+    setMessage('');
+
+    if (!ValidationUtils.isRequired(fullName)) {
+      setError('Full name is required.');
       return;
     }
 
-    await TeacherProfileService.saveProfile(user.id, {
-      username,
-      fullName,
-    });
-    setMessage('Profile updated successfully.');
+    if (user.role === 'student') {
+      if (mobileNumber.trim().length > 0 && !ValidationUtils.isValidPhone(mobileNumber)) {
+        setError('Mobile number must be exactly 10 digits.');
+        return;
+      }
+      if (parentMobileNumber.trim().length > 0 && !ValidationUtils.isValidPhone(parentMobileNumber)) {
+        setError('Parent mobile number must be exactly 10 digits.');
+        return;
+      }
+      if (!ValidationUtils.isValidEmail(email)) {
+        setError('Please enter a valid email address.');
+        return;
+      }
+    }
+
+    setIsSaving(true);
+    try {
+      if (user.role === 'student') {
+        await StudentService.submitProfileUpdateRequest(user.id, user.username, {
+          fullName: fullName.trim(),
+          mobileNumber,
+          parentName: parentName.trim(),
+          parentMobileNumber,
+          email: email.trim(),
+          address: address.trim(),
+        });
+        const latestPending = await StudentService.getStudentPendingProfileRequest(user.username);
+        setPendingRequest(latestPending);
+        setMessage('Changes submitted for teacher approval. Your profile will update once a teacher approves.');
+        return;
+      }
+
+      await TeacherProfileService.saveProfile(user.id, {
+        username: username.trim(),
+        fullName: fullName.trim(),
+      });
+      setMessage('Profile updated successfully.');
+    } catch (saveErr) {
+      setError(saveErr instanceof Error ? saveErr.message : 'Unable to submit profile update.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const onLogout = async () => {
@@ -111,94 +152,142 @@ export function ProfileScreen() {
     );
   };
 
+  const cardBg = isDark ? 'rgba(15, 10, 44, 0.92)' : colors.card;
+  const borderColor = isDark ? 'rgba(148, 163, 184, 0.18)' : colors.border;
+
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? '#160629' : '#f9fafb' }]}>
-      <ScrollView style={{ paddingHorizontal: containerPadding }}>
-        <View
-        style={{
-          maxWidth: isTablet ? 500 : '100%',
-          alignSelf: 'center',
-          width: '100%',
-          paddingVertical: spacing.lg,
-        }}
+    <View style={[styles.container, { backgroundColor: isDark ? '#160629' : colors.background }]}>
+      <ScrollView
+        style={{ paddingHorizontal: containerPadding }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <Text
+        <FadeInView
+          duration={240}
           style={{
-            fontSize: fontSize['2xl'],
-            fontWeight: '700',
-            marginBottom: spacing.md,
-            color: isDark ? '#FFFFFF' : '#0f172a',
+            maxWidth: isTablet ? 520 : '100%',
+            alignSelf: 'center',
+            width: '100%',
+            paddingVertical: spacing.lg,
           }}
         >
-          👤 Profile
-        </Text>
-        <Text
-          style={{
-            fontSize: fontSize.base,
-            marginBottom: spacing.lg,
-            color: isDark ? '#cbd5e1' : '#334155',
-            lineHeight: fontSize.base * 1.5,
-          }}
-        >
-          {user?.role === 'student' ? 'View your personal details and your own score summary' : 'Manage your profile details'}
-        </Text>
-
-        {user?.role === 'student' ? (
-          <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
-            <View style={[styles.scoreCard, { backgroundColor: isDark ? 'rgba(15, 10, 44, 0.88)' : '#ffffff', borderColor: isDark ? 'rgba(168, 85, 247, 0.3)' : '#dbeafe' }]}>
-              <Text style={[styles.scoreLabel, isDark && { color: '#a78bfa' }]}>Average</Text>
-              <Text style={[styles.scoreValue, isDark && { color: '#FFFFFF' }]}>{analytics?.averageScore ?? 0}%</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: spacing.xs }}>
+            <View style={[styles.avatarBadge, { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : colors.primaryLight }]}>
+              <AppIcon name="user" size={20} color={colors.primary} />
             </View>
-            <View style={[styles.scoreCard, { backgroundColor: isDark ? 'rgba(15, 10, 44, 0.88)' : '#ffffff', borderColor: isDark ? 'rgba(168, 85, 247, 0.3)' : '#dbeafe' }]}>
-              <Text style={[styles.scoreLabel, isDark && { color: '#a78bfa' }]}>Attempts</Text>
-              <Text style={[styles.scoreValue, isDark && { color: '#FFFFFF' }]}>{analytics?.attemptsCount ?? 0}</Text>
-            </View>
-            <View style={[styles.scoreCard, { backgroundColor: isDark ? 'rgba(15, 10, 44, 0.88)' : '#ffffff', borderColor: isDark ? 'rgba(168, 85, 247, 0.3)' : '#dbeafe' }]}>
-              <Text style={[styles.scoreLabel, isDark && { color: '#a78bfa' }]}>Pass Rate</Text>
-              <Text style={[styles.scoreValue, isDark && { color: '#FFFFFF' }]}>{analytics?.passRate ?? 0}%</Text>
-            </View>
+            <Text style={{ fontSize: fontSize['2xl'], fontWeight: '800', color: colors.textPrimary }}>
+              Profile
+            </Text>
           </View>
-        ) : null}
-
-        <CustomInput value={fullName} onChangeText={setFullName} placeholder="Full name" />
-        <CustomInput
-          value={username}
-          onChangeText={setUsername}
-          placeholder="Username"
-          label="Username"
-        />
-
-        {user?.role === 'student' ? (
-          <>
-            <CustomInput value={mobileNumber} onChangeText={setMobileNumber} placeholder="Mobile number" label="Mobile Number" />
-            <CustomInput value={parentName} onChangeText={setParentName} placeholder="Parent name" label="Parent Name" />
-            <CustomInput
-              value={parentMobileNumber}
-              onChangeText={setParentMobileNumber}
-              placeholder="Parent mobile"
-              label="Parent Mobile Number"
-            />
-            <CustomInput value={email} onChangeText={setEmail} placeholder="Email" label="Email" />
-            <CustomInput value={address} onChangeText={setAddress} placeholder="Address" label="Address" />
-          </>
-        ) : null}
-
-        <CustomButton title="Save Profile" onPress={onSave} />
-        {message ? (
           <Text
             style={{
-              marginTop: spacing.lg,
-              color: '#166534',
-              fontWeight: '600',
               fontSize: fontSize.sm,
+              marginBottom: spacing.lg,
+              color: colors.textSecondary,
+              lineHeight: fontSize.sm * 1.5,
             }}
           >
-            {message}
+            {user?.role === 'student'
+              ? 'View your details and score summary. Any profile edits require teacher approval before taking effect.'
+              : 'Manage your teacher profile details'}
           </Text>
-        ) : null}
 
-        <CustomButton title="Logout" variant="secondary" onPress={onLogout} />
-      </View>
+          {user?.role === 'student' ? (
+            <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
+              <View style={[styles.scoreCard, { backgroundColor: cardBg, borderColor }]}>
+                <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>Average</Text>
+                <Text style={[styles.scoreValue, { color: colors.primary }]}>{analytics?.averageScore ?? 0}%</Text>
+              </View>
+              <View style={[styles.scoreCard, { backgroundColor: cardBg, borderColor }]}>
+                <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>Attempts</Text>
+                <Text style={[styles.scoreValue, { color: colors.textPrimary }]}>{analytics?.attemptsCount ?? 0}</Text>
+              </View>
+              <View style={[styles.scoreCard, { backgroundColor: cardBg, borderColor }]}>
+                <Text style={[styles.scoreLabel, { color: colors.textSecondary }]}>Pass Rate</Text>
+                <Text style={[styles.scoreValue, { color: colors.success }]}>{analytics?.passRate ?? 0}%</Text>
+              </View>
+            </View>
+          ) : null}
+
+          {user?.role === 'student' && pendingRequest ? (
+            <View
+              style={[
+                styles.pendingCard,
+                {
+                  backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : colors.warningBg,
+                  borderColor: colors.warning,
+                },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <AppIcon name="clock" size={16} color={colors.warningText} />
+                <Text style={{ color: colors.warningText, fontWeight: '800', fontSize: fontSize.sm }}>
+                  Pending Teacher Approval
+                </Text>
+              </View>
+              <Text style={{ color: colors.warningText, fontSize: fontSize.xs, lineHeight: 18 }}>
+                Submitted on {new Date(pendingRequest.requestedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}.
+                Requested name: {pendingRequest.requestedChanges.fullName}
+                {pendingRequest.requestedChanges.mobileNumber ? ` • Mobile: ${pendingRequest.requestedChanges.mobileNumber}` : ''}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={[styles.formCard, { backgroundColor: cardBg, borderColor }]}>
+            <CustomInput value={fullName} onChangeText={setFullName} placeholder="Full name" label="Full Name" />
+            <CustomInput
+              value={username}
+              onChangeText={setUsername}
+              placeholder="Username"
+              label="Username"
+              disabled={user?.role === 'student'}
+              helperText={user?.role === 'student' ? 'Username cannot be changed' : undefined}
+            />
+
+            {user?.role === 'student' ? (
+              <>
+                <CustomInput
+                  value={mobileNumber}
+                  onChangeText={setMobileNumber}
+                  placeholder="10-digit mobile number"
+                  label="Mobile Number"
+                  type="phone"
+                  maxLength={10}
+                />
+                <CustomInput value={parentName} onChangeText={setParentName} placeholder="Parent name" label="Parent Name" />
+                <CustomInput
+                  value={parentMobileNumber}
+                  onChangeText={setParentMobileNumber}
+                  placeholder="10-digit parent mobile"
+                  label="Parent Mobile Number"
+                  type="phone"
+                  maxLength={10}
+                />
+                <CustomInput value={email} onChangeText={setEmail} placeholder="Email" label="Email" type="email" />
+                <CustomInput value={address} onChangeText={setAddress} placeholder="Address" label="Address" style={{ marginBottom: 0 }} />
+              </>
+            ) : null}
+          </View>
+
+          {error ? <Toast variant="error" message={error} onDismiss={() => setError('')} /> : null}
+          {message ? <Toast variant="success" message={message} onDismiss={() => setMessage('')} /> : null}
+
+          <CustomButton
+            title={
+              isSaving
+                ? 'Submitting...'
+                : user?.role === 'student'
+                ? 'Request Teacher Approval'
+                : 'Save Profile'
+            }
+            loading={isSaving}
+            onPress={onSave}
+          />
+
+          <View style={{ marginTop: spacing.xs }}>
+            <CustomButton title="Logout" variant="secondary" onPress={onLogout} />
+          </View>
+        </FadeInView>
       </ScrollView>
       <ThemeToggle />
     </View>
@@ -209,24 +298,41 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  avatarBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   scoreCard: {
     flex: 1,
-    backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#dbeafe',
-    borderRadius: 12,
-    padding: 10,
+    borderRadius: radii.md,
+    padding: 12,
     alignItems: 'center',
+    ...shadows.card,
   },
   scoreLabel: {
-    color: '#475569',
     fontSize: 12,
     marginBottom: 4,
     fontWeight: '600',
   },
   scoreValue: {
-    color: '#0f172a',
     fontSize: 18,
     fontWeight: '800',
+  },
+  pendingCard: {
+    borderWidth: 1,
+    borderRadius: radii.md,
+    padding: 12,
+    marginBottom: 14,
+  },
+  formCard: {
+    borderWidth: 1,
+    borderRadius: radii.lg,
+    padding: 16,
+    marginBottom: 14,
+    ...shadows.card,
   },
 });

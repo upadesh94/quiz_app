@@ -11,6 +11,9 @@ import { ProfileScreen } from '../screens/common/ProfileScreen';
 import { NotificationsScreen } from '../screens/common/NotificationsScreen';
 import { StudentService } from '../services/teacher/StudentService';
 import { useAppTheme, radii } from '../utils/theme';
+import { AppIcon, AppIconName } from '../components/common/AppIcon';
+import { useAppSelector } from '../hooks/useAppSelector';
+import { NotificationService } from '../services/notifications/NotificationService';
 
 export type TeacherHomeStackParamList = {
   TeacherDashboard: undefined;
@@ -50,16 +53,17 @@ const Tab = createBottomTabNavigator<TeacherTabParamList>();
 
 function TeacherTabIcon({
   focused,
-  emoji,
+  icon,
   label,
   badgeCount = 0,
 }: {
   focused: boolean;
-  emoji: string;
+  icon: AppIconName;
   label: string;
   badgeCount?: number;
 }) {
   const { colors, isDark } = useAppTheme();
+  const iconColor = focused ? colors.primary : isDark ? colors.textSecondary : colors.textMuted;
 
   return (
     <View
@@ -72,7 +76,7 @@ function TeacherTabIcon({
       ]}
     >
       <View style={styles.notificationIcon}>
-        <Text style={styles.tabEmoji}>{emoji}</Text>
+        <AppIcon name={icon} size={18} color={iconColor} />
         {badgeCount > 0 && (
           <View style={[styles.badge, { backgroundColor: colors.error, borderColor: colors.surface }]}>
             <Text style={styles.badgeText}>{badgeCount > 9 ? '9+' : badgeCount}</Text>
@@ -83,7 +87,7 @@ function TeacherTabIcon({
         style={[
           styles.tabText,
           {
-            color: focused ? colors.primary : isDark ? colors.textSecondary : colors.textMuted,
+            color: iconColor,
             fontWeight: focused ? '700' : '500',
           },
         ]}
@@ -163,22 +167,27 @@ function TeacherAnalyticsStackScreen() {
 
 export function TeacherNavigator() {
   const { colors } = useAppTheme();
+  const user = useAppSelector((state) => state.auth.user);
   const [badgeCount, setBadgeCount] = useState(0);
 
   useEffect(() => {
     const loadPendingCount = async () => {
       try {
-        const requests = await StudentService.getPendingRegistrationRequests();
-        setBadgeCount(requests.length);
+        const count = await NotificationService.getUnreadCount(user);
+        setBadgeCount(count);
       } catch (error) {
-        console.error('Failed to load pending count:', error);
+        console.error('Failed to load notification count:', error);
       }
     };
 
     loadPendingCount();
-    const interval = setInterval(loadPendingCount, 5000);
-    return () => clearInterval(interval);
-  }, []);
+    const unsub = NotificationService.subscribe(loadPendingCount);
+    const interval = setInterval(loadPendingCount, 10000);
+    return () => {
+      unsub();
+      clearInterval(interval);
+    };
+  }, [user]);
 
   const tabBarStyle = {
     backgroundColor: colors.surface,
@@ -202,28 +211,28 @@ export function TeacherNavigator() {
         name="Home"
         component={TeacherHomeStackScreen}
         options={{
-          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} emoji="🏠" label="Home" />,
+          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} icon="home" label="Home" />,
         }}
       />
       <Tab.Screen
         name="CreateTab"
         component={TeacherCreateStackScreen}
         options={{
-          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} emoji="➕" label="Create" />,
+          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} icon="plus" label="Create" />,
         }}
       />
       <Tab.Screen
         name="StudentsTab"
         component={TeacherStudentsStackScreen}
         options={{
-          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} emoji="👥" label="Students" />,
+          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} icon="users" label="Students" />,
         }}
       />
       <Tab.Screen
         name="AnalyticsTab"
         component={TeacherAnalyticsStackScreen}
         options={{
-          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} emoji="📊" label="Analytics" />,
+          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} icon="chart" label="Analytics" />,
         }}
       />
       <Tab.Screen
@@ -231,7 +240,7 @@ export function TeacherNavigator() {
         component={NotificationsScreen}
         options={{
           tabBarIcon: ({ focused }) => (
-            <TeacherTabIcon focused={focused} emoji="🔔" label="Alerts" badgeCount={badgeCount} />
+            <TeacherTabIcon focused={focused} icon="bell" label="Alerts" badgeCount={badgeCount} />
           ),
         }}
       />
@@ -239,7 +248,7 @@ export function TeacherNavigator() {
         name="ProfileTab"
         component={ProfileScreen}
         options={{
-          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} emoji="👤" label="Profile" />,
+          tabBarIcon: ({ focused }) => <TeacherTabIcon focused={focused} icon="user" label="Profile" />,
         }}
       />
     </Tab.Navigator>

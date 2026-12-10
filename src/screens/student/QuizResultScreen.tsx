@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View, ScrollView } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CustomButton } from '../../components/common/CustomButton';
+import { FadeInView } from '../../components/common/Motion';
 import { RootStackParamList } from '../../navigation/types';
 import { useResponsive } from '../../utils/responsive';
 import { useAppTheme } from '../../utils/theme';
@@ -16,7 +17,9 @@ export function QuizResultScreen({ navigation, route }: Props) {
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: isDark ? '#160629' : '#f9fafb', paddingHorizontal: containerPadding }]}>
-      <View
+      <FadeInView
+        duration={260}
+        slideY={12}
         style={{
           flex: 1,
           justifyContent: 'center',
@@ -36,7 +39,7 @@ export function QuizResultScreen({ navigation, route }: Props) {
             color: passed ? (isDark ? '#86efac' : '#16a34a') : (isDark ? '#fca5a5' : '#dc2626'),
           }}
         >
-          {passed ? '🎉 Excellent!' : '📚 Keep Practicing'}
+          {passed ? 'Excellent Work!' : 'Keep Practicing'}
         </Text>
 
         <Text
@@ -94,10 +97,10 @@ export function QuizResultScreen({ navigation, route }: Props) {
         </View>
 
         <CustomButton
-          title="🏠 Back to Dashboard"
+          title="Back to Dashboard"
           onPress={() => navigation.replace('StudentDashboard')}
         />
-      </View>
+      </FadeInView>
     </ScrollView>
   );
 }
